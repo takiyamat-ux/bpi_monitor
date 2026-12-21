@@ -98,7 +98,10 @@
       <button id="btnConnect">接続する</button>
       <button id="btnDisconnect" class="sec" disabled>切断</button>
     </div>
-    <p class="hint">本体をボタン操作で BLE モード（接続待ち）にしてから「接続する」を押し、一覧から「B704PPG」を選んでください。測定中やスリープ中は接続できません。</p>
+    <div class="row" style="margin-top:8px">
+      <button id="btnConnectAll" class="sec">すべての機器を表示して接続（診断用）</button>
+    </div>
+    <p class="hint">本体をボタン操作で BLE モード（接続待ち）にしてから「接続する」を押し、一覧から「B704PPG」を選んでください。測定中やスリープ中は接続できません。<br>一覧に出ないときは「すべての機器を表示して接続」を押してください。周りの BLE 機器が名前の絞り込みなしで表示されます。</p>
     <div id="devInfo" class="muted" style="margin-top:8px"></div>
   </div>
   <div class="card">
@@ -534,7 +537,7 @@ if (typeof document !== 'undefined') (function app() {
 
   // ---------------- BLE ----------------
   const hasBle = !!(navigator.bluetooth && navigator.bluetooth.requestDevice);
-  if (!hasBle) { $('noBleCard').hidden = false; $('btnConnect').disabled = true; }
+  if (!hasBle) { $('noBleCard').hidden = false; $('btnConnect').disabled = true; $('btnConnectAll').disabled = true; }
 
   let q = Promise.resolve();
   function send(bytes, label) {   // 書き込みは 1 つずつ順番に
@@ -547,12 +550,19 @@ if (typeof document !== 'undefined') (function app() {
     return q;
   }
 
-  $('btnConnect').onclick = async () => {
+  $('btnConnect').onclick = () => connectWith({
+    filters: [{namePrefix: 'B704'}, {services: [BPI.SVC_UUID]}],
+    optionalServices: [BPI.SVC_UUID],
+  });
+  $('btnConnectAll').onclick = () => connectWith({
+    acceptAllDevices: true,
+    optionalServices: [BPI.SVC_UUID],
+  });
+  async function connectWith(opts) {
+    log('機器を検索: ' + (opts.acceptAllDevices ? 'すべて表示' : '名前 B704 / BPI サービス'));
     try {
-      dev = await navigator.bluetooth.requestDevice({
-        filters: [{namePrefix: 'B704'}, {services: [BPI.SVC_UUID]}],
-        optionalServices: [BPI.SVC_UUID],
-      });
+      dev = await navigator.bluetooth.requestDevice(opts);
+      log('選択: ' + (dev.name || '(名前なし)') + ' ' + dev.id);
       dev.addEventListener('gattserverdisconnected', onDisconnected);
       setConn('接続中…', false);
       const server = await dev.gatt.connect();
@@ -566,10 +576,11 @@ if (typeof document !== 'undefined') (function app() {
       log('接続しました ' + (dev.name || '') + ' ' + dev.id);
       send(BPI.cmd.battery(), '電池残量');
     } catch (e) {
-      if (e.name !== 'NotFoundError') { toast('接続できませんでした: ' + e.message); log('接続エラー: ' + e.message); }
+      log('接続エラー: ' + e.name + ' / ' + e.message);
+      if (e.name !== 'NotFoundError') toast('接続できませんでした: ' + e.message);
       setConn('未接続', false);
     }
-  };
+  }
   $('btnDisconnect').onclick = () => { if (dev && dev.gatt.connected) dev.gatt.disconnect(); };
   function onDisconnected() {
     chWrite = chNotify = null; setConn('未接続', false); log('切断されました');
