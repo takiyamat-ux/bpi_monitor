@@ -551,7 +551,9 @@ if (typeof document !== 'undefined') (function app() {
   }
 
   $('btnConnect').onclick = () => connectWith({
-    filters: [{namePrefix: 'B704'}, {services: [BPI.SVC_UUID]}],
+    // 本体のアドバタイズは名前のみ（サービス UUID なし）。
+    // iPhone(Bluefy)ではサービス条件を入れると本体が除外されるため、名前だけで探す。
+    filters: [{name: 'B704PPG'}, {namePrefix: 'B704'}],
     optionalServices: [BPI.SVC_UUID],
   });
   $('btnConnectAll').onclick = () => connectWith({
@@ -559,7 +561,7 @@ if (typeof document !== 'undefined') (function app() {
     optionalServices: [BPI.SVC_UUID],
   });
   async function connectWith(opts) {
-    log('機器を検索: ' + (opts.acceptAllDevices ? 'すべて表示' : '名前 B704 / BPI サービス'));
+    log('機器を検索: ' + (opts.acceptAllDevices ? 'すべて表示' : '名前 B704PPG'));
     try {
       dev = await navigator.bluetooth.requestDevice(opts);
       log('選択: ' + (dev.name || '(名前なし)') + ' ' + dev.id);
