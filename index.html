@@ -560,6 +560,9 @@ if (typeof document !== 'undefined') (function app() {
     acceptAllDevices: true,
     optionalServices: [BPI.SVC_UUID],
   });
+  function withTimeout(promise, ms, label) {
+    return Promise.race([promise, new Promise((_, rej) => setTimeout(() => rej(new Error(label + 'がタイムアウト（' + ms / 1000 + '秒）')), ms))]);
+  }
   async function connectWith(opts) {
     log('機器を検索: ' + (opts.acceptAllDevices ? 'すべて表示' : '名前 B704PPG'));
     try {
@@ -567,12 +570,22 @@ if (typeof document !== 'undefined') (function app() {
       log('選択: ' + (dev.name || '(名前なし)') + ' ' + dev.id);
       dev.addEventListener('gattserverdisconnected', onDisconnected);
       setConn('接続中…', false);
-      const server = await dev.gatt.connect();
-      const svc = await server.getPrimaryService(BPI.SVC_UUID);
-      chWrite = await svc.getCharacteristic(BPI.WRITE_UUID);
-      chNotify = await svc.getCharacteristic(BPI.NOTIFY_UUID);
+      log('① GATT 接続…');
+      const server = await withTimeout(dev.gatt.connect(), 15000, 'GATT 接続');
+      log('② サービス取得…');
+      const svc = await withTimeout(server.getPrimaryService(BPI.SVC_UUID), 10000, 'サービス取得');
+      log('③ 特性取得…');
+      chWrite = await withTimeout(svc.getCharacteristic(BPI.WRITE_UUID), 10000, '書き込み特性の取得');
+      chNotify = await withTimeout(svc.getCharacteristic(BPI.NOTIFY_UUID), 10000, '通知特性の取得');
       chNotify.addEventListener('characteristicvaluechanged', onNotify);
-      await chNotify.startNotifications();
+      log('④ 通知開始…');
+      try {
+        await withTimeout(chNotify.startNotifications(), 5000, '通知開始');
+        log('④ 通知開始 OK');
+      } catch (e) {
+        // 通知開始の完了が返らないブラウザがあるため、止まっても先へ進む
+        log('④ 通知開始の応答なし（' + e.message + '）。このまま続けます');
+      }
       setConn('接続中', true);
       $('devInfo').textContent = `接続先: ${dev.name || '(名前なし)'}　ID: ${dev.id}`;
       log('接続しました ' + (dev.name || '') + ' ' + dev.id);
