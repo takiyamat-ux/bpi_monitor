@@ -80,7 +80,11 @@
   .leg button.off{opacity:.35}
   .leg i{display:inline-block;flex:none;width:9px;height:9px;border-radius:50%;background:var(--c)}
   .leg i.line{width:14px;height:3px;border-radius:2px}.leg i.sq{border-radius:2px}
-  .plot{width:100%;height:360px}.plot.rt{height:260px}
+  .plot{width:100%;height:360px;-webkit-user-select:none;user-select:none}
+  .g-sel{position:absolute;z-index:4;pointer-events:none;background:rgba(15,110,110,.12);border-left:1px solid #0f6e6e;border-right:1px solid #0f6e6e}
+  .g-sel.out{background:rgba(217,83,79,.10);border-color:#d9534f}
+  .g-area{position:absolute;z-index:4;touch-action:pan-y;-webkit-touch-callout:none}
+  .g-axis{position:absolute;z-index:4;touch-action:none}.plot.rt{height:260px}
   @media (max-width:600px){.plot{height:300px}.plot.rt{height:230px}.leg{gap:5px}.leg button{font-size:10.5px;gap:2px}.leg i{width:7px;height:7px}.leg i.line{width:10px}}
 </style>
 </head>
@@ -834,7 +838,7 @@ if (typeof document !== 'undefined') (function app() {
   // ---------------- データ表示 ----------------
   document.querySelectorAll('#rangeSeg button').forEach(b => b.onclick = () => {
     document.querySelectorAll('#rangeSeg button').forEach(x => x.classList.toggle('act', x === b));
-    rangeHours = +b.dataset.h; renderData();
+    rangeHours = +b.dataset.h; const el = $('pHist'); el._userX = el._userY = null; renderData();
   });
   function view() {
     if (!records.length) return [];
@@ -896,29 +900,202 @@ if (typeof document !== 'undefined') (function app() {
     const bx = [], by = []; pts.forEach((p, i) => { if (p.motion) { bx.push(x[i], x[i], null); by.push(0, p.motion, null); } });
     const [mx, my] = movAvg(x, sbp, 7), [vx, vy] = movAvg(x, vb, 5);
     const data = [
-      {name: 'VB', x: vx, y: vy, mode: 'lines', line: {color: '#ffc0e0', width: 2}, hovertemplate: 'VB %{y:.0f}<extra></extra>'},
+      {name: 'VB', x: vx, y: vy, mode: 'lines', line: {color: '#ffc0e0', width: 2}, hoverinfo: 'skip'},
       ...(bx.length ? [{name: '体動', x: bx, y: by, mode: 'lines', line: {color: '#9bdcf5', width: 2}, hoverinfo: 'skip'}] : []),
       ...(opt.avg ? [{name: 'SBP（移動平均）', legendgroup: 'sbp', showlegend: false, x: mx, y: my, mode: 'lines', line: {color: 'rgba(255,120,120,.7)', width: 4}, hoverinfo: 'skip'}] : []),
-      {name: 'SBP', legendgroup: 'sbp', x, y: sbp, mode: 'markers', marker: {color: '#e00000', size: 5}, hovertemplate: 'SBP %{y:.0f}<extra></extra>'},
-      {name: '脈拍', x, y: hr, mode: 'markers', marker: {color: '#00a03c', size: 4}, hovertemplate: '脈拍 %{y:.0f}<extra></extra>'},
+      {name: 'SBP', legendgroup: 'sbp', x, y: sbp, mode: 'markers', marker: {color: '#e00000', size: 5}, hovertemplate: 'SBP <b>%{y:.0f}</b>　%{x|%H:%M}<extra></extra>'},
+      {name: '脈拍', x, y: hr, mode: 'markers', marker: {color: '#00a03c', size: 4}, hovertemplate: '脈拍 <b>%{y:.0f}</b>　%{x|%H:%M}<extra></extra>'},
     ];
     const mem = LEG_OFF[id] || {}; data.forEach(t => { if (mem[t.name] !== undefined) t.visible = mem[t.name] ? 'legendonly' : true; });
     const span = pts.length > 1 ? pts[pts.length - 1].t - pts[0].t : 0;
     const narrow = innerWidth <= 600, gc = '#e4e5ec';
     const yMax = Math.max(165, ...sbp.filter(v => v != null).map(v => v + 10));
+    // 表示の初期範囲（ダブルクリック・2回タップでここに戻る）と、横に動かせる範囲（データのある範囲）
+    const t0 = pts.length ? pts[0].t : Date.now() - 3600e3, t1 = pts.length ? pts[pts.length - 1].t : Date.now();
+    const pad = Math.max(30e3, (t1 - t0) * 0.01);
+    el._ext = [t0 - pad, t1 + pad];
+    const homeX = [isoL(el._ext[0]), isoL(el._ext[1])];
+    el._home = {x: homeX, y: [0, yMax]};
     const L = {
       paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)',
       font: {family: 'Noto Sans JP, Hiragino Sans, sans-serif', size: narrow ? 10 : 12, color: '#1a1f36'},
       margin: narrow ? {l: 30, r: 10, t: 6, b: 22} : {l: 56, r: 20, t: 6, b: 44},
-      showlegend: false, hovermode: 'x unified', dragmode: isTouch() ? false : 'zoom',
-      xaxis: {type: 'date', gridcolor: gc, tickformat: span > 36 * 3600e3 ? '%m/%d %H:%M' : opt.sec && span < 15 * 60e3 ? '%H:%M:%S' : '%H:%M',
+      showlegend: false, hovermode: 'closest', hoverdistance: 6, dragmode: false,   // 値はマウスがドットの上にあるときだけ、そのドットの値を 1 つ   // ドラッグ・スワイプはこのアプリで処理する（attachGestures）
+      xaxis: {type: 'date', gridcolor: gc, range: el._userX || homeX, fixedrange: true, tickformat: span > 36 * 3600e3 ? '%m/%d %H:%M' : opt.sec && span < 15 * 60e3 ? '%H:%M:%S' : '%H:%M',
         title: narrow ? undefined : {text: '時刻', standoff: 4}, tickfont: {size: narrow ? 10 : 12}, hoverformat: '%m/%d %H:%M:%S'},
-      yaxis: {range: [0, yMax], dtick: 20, gridcolor: gc, zeroline: false, fixedrange: isTouch(),
+      yaxis: {range: el._userY || [0, yMax], ...(el._userY ? {} : {dtick: 20}), gridcolor: gc, zeroline: false, fixedrange: true,
         title: narrow ? undefined : {text: '血圧／脈拍', standoff: 4}, tickfont: {size: narrow ? 10 : 12}},
       annotations: pts.length ? [] : [{text: 'データなし', xref: 'paper', yref: 'paper', x: 0.5, y: 0.5, showarrow: false, font: {size: 13, color: '#8a9696'}}],
     };
-    Plotly.react(el, data, L, {responsive: true, displaylogo: false, displayModeBar: false, doubleClick: 'reset'});
+    Plotly.react(el, data, L, {responsive: true, displaylogo: false, displayModeBar: false, doubleClick: false, scrollZoom: false});
     legendInto(el, $(legId), ['SBP', '脈拍', '体動', 'VB']);
+    attachGestures(el);
+  }
+
+  // ---------------- グラフの操作 ----------------
+  // パソコン: グラフの中を 左→右 にドラッグ＝その範囲に拡大、右→左 にドラッグ＝縮小（表示幅 2 倍）
+  //           左の目盛りの上: 上下にドラッグ＝縦軸を移動、ホイール＝縦軸の拡大・縮小
+  // スマホ:   グラフの中は横軸だけ。横スワイプ＝時刻を移動、2 本指の横ピンチ＝時刻の拡大・縮小、縦スワイプ＝ページのスクロール
+  //           左の目盛りの上: 上下スワイプ＝縦軸を移動、2 本指のピンチ＝縦軸の拡大・縮小
+  // どちらも ダブルクリック（2 回タップ）で元の表示に戻る
+  const parseL = (v) => (typeof v === 'number' ? v : new Date(String(v).trim().replace(' ', 'T')).getTime());
+  function gxr(el) { const xa = el._fullLayout && el._fullLayout.xaxis; return xa ? xa.range.map(parseL) : null; }
+  function gyr(el) { const ya = el._fullLayout && el._fullLayout.yaxis; return ya ? ya.range.slice() : null; }
+  function clampX(el, a, b) {
+    const [lo, hi] = el._ext || [-Infinity, Infinity], span = b - a, min = 60e3;   // いちばん拡大しても 1 分
+    if (span < min) { const c = (a + b) / 2; a = c - min / 2; b = c + min / 2; }
+    if (b - a >= hi - lo) return [lo, hi];
+    if (a < lo) { b += lo - a; a = lo; }
+    if (b > hi) { a -= b - hi; b = hi; }
+    return [a, b];
+  }
+  function setX(el, a, b) {
+    [a, b] = clampX(el, a, b);
+    const home = el._ext && Math.abs(a - el._ext[0]) < 1000 && Math.abs(b - el._ext[1]) < 1000;
+    el._userX = home ? null : [isoL(a), isoL(b)];
+    return {'xaxis.range': [isoL(a), isoL(b)]};
+  }
+  function setY(el, a, b) { el._userY = [a, b]; return {'yaxis.range': [a, b], 'yaxis.tickmode': 'auto'}; }
+  function resetView(el) {
+    if (!el._home) return;
+    el._userX = el._userY = null;
+    Plotly.relayout(el, {'xaxis.range': el._home.x, 'yaxis.range': el._home.y, 'yaxis.tickmode': 'linear', 'yaxis.dtick': 20});
+  }
+  function zoomOutX(el) { const r = gxr(el); if (!r) return; const c = (r[0] + r[1]) / 2, w = (r[1] - r[0]) * 2; Plotly.relayout(el, setX(el, c - w / 2, c + w / 2)); }
+  // 描画をまとめて 1 フレームに 1 回
+  function pusher(el) {
+    let raf = 0, pend = null;
+    return (u) => { pend = Object.assign(pend || {}, u); if (!raf) raf = requestAnimationFrame(() => { raf = 0; const v = pend; pend = null; if (v) Plotly.relayout(el, v); }); };
+  }
+  function attachGestures(el) {
+    const fl = el._fullLayout; if (!fl || !fl.xaxis) return;
+    const xa = fl.xaxis, ya = fl.yaxis;
+    el.style.position = 'relative';
+    if (!el._gest) { el._gest = true; bindMouse(el); if (isTouch()) bindTouch(el); }   // タッチ画面つきのパソコンでもマウス操作ができるように
+    // スマホ用の透明な板: グラフの中（横の操作）と、左の目盛りの上（縦の操作）
+    const area = el.querySelector(':scope > .g-area'), axis = el.querySelector(':scope > .g-axis');
+    if (area) Object.assign(area.style, {left: xa._offset + 'px', width: xa._length + 'px', top: ya._offset + 'px', height: ya._length + 'px'});
+    if (axis) Object.assign(axis.style, {left: '0px', width: Math.max(28, xa._offset) + 'px', top: ya._offset + 'px', height: ya._length + 'px'});
+  }
+  // ---- パソコン（マウス）
+  function bindMouse(el) {
+    const push = pusher(el);
+    const sel = document.createElement('div'); sel.className = 'g-sel'; sel.hidden = true; el.appendChild(sel);
+    const where = (e) => {
+      const fl = el._fullLayout; if (!fl || !fl.xaxis) return null;
+      const r = el.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top, xa = fl.xaxis, ya = fl.yaxis;
+      if (py < ya._offset || py > ya._offset + ya._length) return null;
+      if (px >= xa._offset && px <= xa._offset + xa._length) return {kind: 'plot', px, py};
+      if (px < xa._offset) return {kind: 'axis', px, py};
+      return null;
+    };
+    el.addEventListener('mousemove', (e) => { if (st) return; const w = where(e); el.style.cursor = !w ? '' : w.kind === 'axis' ? 'ns-resize' : 'crosshair'; });
+    let st = null;
+    el.addEventListener('mousedown', (e) => {
+      if (e.button !== 0) return;
+      const w = where(e); if (!w) return;
+      e.preventDefault(); e.stopPropagation();
+      st = {kind: w.kind, x: e.clientX, y: e.clientY, px: w.px, xr: gxr(el), yr: gyr(el)};
+    }, true);
+    window.addEventListener('mousemove', (e) => {
+      if (!st) return;
+      const fl = el._fullLayout, xa = fl.xaxis, ya = fl.yaxis;
+      if (st.kind === 'axis') {   // 縦軸を上下に移動
+        const span = st.yr[1] - st.yr[0], d = (e.clientY - st.y) * span / ya._length;
+        push(setY(el, st.yr[0] + d, st.yr[1] + d));
+        return;
+      }
+      const r = el.getBoundingClientRect(), px = Math.max(xa._offset, Math.min(xa._offset + xa._length, e.clientX - r.left));
+      const a = Math.min(st.px, px), b = Math.max(st.px, px);
+      Object.assign(sel.style, {left: a + 'px', width: (b - a) + 'px', top: ya._offset + 'px', height: ya._length + 'px'});
+      sel.classList.toggle('out', px < st.px);   // 右→左 は縮小（色を変えて示す）
+      sel.hidden = Math.abs(px - st.px) < 4;
+    });
+    window.addEventListener('mouseup', (e) => {
+      if (!st) return;
+      const s = st; st = null; sel.hidden = true;
+      if (s.kind !== 'plot') return;
+      const dx = e.clientX - s.x;
+      if (dx > 10) {   // 左→右: 選んだ範囲に拡大
+        const xa = el._fullLayout.xaxis, r = el.getBoundingClientRect(), k = (s.xr[1] - s.xr[0]) / xa._length;
+        const p0 = s.px, p1 = Math.min(xa._offset + xa._length, e.clientX - r.left);
+        Plotly.relayout(el, setX(el, s.xr[0] + (p0 - xa._offset) * k, s.xr[0] + (p1 - xa._offset) * k));
+      } else if (dx < -10) zoomOutX(el);   // 右→左: 縮小
+    });
+    // 左の目盛りの上のホイール: 縦軸の拡大・縮小（マウスの位置を中心に）
+    el.addEventListener('wheel', (e) => {
+      const w = where(e); if (!w || w.kind !== 'axis') return;
+      e.preventDefault();
+      const ya = el._fullLayout.yaxis, yr = gyr(el), f = 1 - (w.py - ya._offset) / ya._length, c = yr[0] + f * (yr[1] - yr[0]);
+      const k = Math.exp((e.deltaY || 0) * 0.002), span = (yr[1] - yr[0]) * k;
+      push(setY(el, c - f * span, c - f * span + span));
+    }, {passive: false});
+    el.addEventListener('dblclick', (e) => { if (where(e)) resetView(el); });
+  }
+  // ---- スマホ（指）
+  function bindTouch(el) {
+    const area = document.createElement('div'); area.className = 'g-area';
+    const axis = document.createElement('div'); axis.className = 'g-axis';
+    el.append(area, axis);
+    const push = pusher(el);
+    let lastTap = 0;
+    const tapCheck = (g) => {
+      if (g.moved || Date.now() - g.t0 > 300) return;
+      const now = Date.now(); if (now - lastTap < 350) { lastTap = 0; resetView(el); } else lastTap = now;
+    };
+    // グラフの中: 横だけ
+    let g = null;
+    area.addEventListener('touchstart', (e) => {
+      const t = e.touches, xa = el._fullLayout.xaxis;
+      if (t.length === 1) g = {n: 1, x: t[0].clientX, y: t[0].clientY, mode: null, moved: false, t0: Date.now(), xr: gxr(el), len: xa._length};
+      else if (t.length === 2) {
+        e.preventDefault();
+        const r = el.getBoundingClientRect();
+        g = {n: 2, d0: Math.abs(t[0].clientX - t[1].clientX), cx: (t[0].clientX + t[1].clientX) / 2 - r.left - xa._offset, xr: gxr(el), len: xa._length, moved: true};
+      }
+    }, {passive: false});
+    area.addEventListener('touchmove', (e) => {
+      if (!g) return; const t = e.touches;
+      if (g.n === 1 && t.length === 1) {
+        const dx = t[0].clientX - g.x, dy = t[0].clientY - g.y;
+        if (!g.mode && (Math.abs(dx) > 6 || Math.abs(dy) > 6)) { g.moved = true; g.mode = Math.abs(dx) > Math.abs(dy) ? 'pan' : 'scroll'; }
+        if (g.mode === 'pan') {   // 横スワイプ: 時刻を移動
+          e.preventDefault();
+          const span = g.xr[1] - g.xr[0], a = g.xr[0] - dx * span / g.len;
+          push(setX(el, a, a + span));
+        }
+      } else if (g.n === 2 && t.length === 2) {   // 横ピンチ: 時刻の拡大・縮小
+        e.preventDefault();
+        const d = Math.max(10, Math.abs(t[0].clientX - t[1].clientX)), k = g.d0 / d, span0 = g.xr[1] - g.xr[0];
+        const f = g.cx / g.len, c = g.xr[0] + f * span0, span = span0 * k;
+        push(setX(el, c - f * span, c - f * span + span));
+      }
+    }, {passive: false});
+    area.addEventListener('touchend', (e) => { if (g && g.n === 1) tapCheck(g); if (e.touches.length === 0) g = null; });
+    // 左の目盛りの上: 縦だけ
+    let h = null;
+    axis.addEventListener('touchstart', (e) => {
+      e.preventDefault();
+      const t = e.touches, ya = el._fullLayout.yaxis;
+      if (t.length === 1) h = {n: 1, y: t[0].clientY, yr: gyr(el), len: ya._length, moved: false, t0: Date.now()};
+      else if (t.length === 2) {
+        const r = el.getBoundingClientRect();
+        h = {n: 2, d0: Math.abs(t[0].clientY - t[1].clientY), cy: (t[0].clientY + t[1].clientY) / 2 - r.top - ya._offset, yr: gyr(el), len: ya._length, moved: true};
+      }
+    }, {passive: false});
+    axis.addEventListener('touchmove', (e) => {
+      if (!h) return; e.preventDefault(); const t = e.touches;
+      if (h.n === 1 && t.length === 1) {   // 上下スワイプ: 縦軸を移動
+        const dy = t[0].clientY - h.y; if (Math.abs(dy) > 4) h.moved = true;
+        const span = h.yr[1] - h.yr[0], d = dy * span / h.len;
+        push(setY(el, h.yr[0] + d, h.yr[1] + d));
+      } else if (h.n === 2 && t.length === 2) {   // ピンチ: 縦軸の拡大・縮小
+        const d = Math.max(10, Math.abs(t[0].clientY - t[1].clientY)), k = h.d0 / d, span0 = h.yr[1] - h.yr[0];
+        const f = 1 - h.cy / h.len, c = h.yr[0] + f * span0, span = span0 * k;
+        push(setY(el, c - f * span, c - f * span + span));
+      }
+    }, {passive: false});
+    axis.addEventListener('touchend', (e) => { if (h && h.n === 1) tapCheck(h); if (e.touches.length === 0) h = null; });
   }
   // グラフ名の行の凡例（押すとその系列の表示・非表示）
   function legendInto(el, lg, order) {
