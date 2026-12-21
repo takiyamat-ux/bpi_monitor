@@ -1,0 +1,910 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f6e6e">
+<title>BPIモニタ</title>
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-title" content="BPIモニタ">
+<style>
+  :root{
+    --bg:#f4f6f6; --card:#fff; --ink:#1d2626; --sub:#5d6b6b; --line:#dde3e3;
+    --accent:#0f6e6e; --accent2:#d9534f; --ok:#2e7d32; --warn:#b26a00;
+    --s1:#0f6e6e; --s2:#d9534f; --s3:#6a5acd; --s4:#b26a00;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP","Yu Gothic",sans-serif;font-size:15px}
+  header{position:sticky;top:0;z-index:5;background:var(--accent);color:#fff;
+    padding:calc(env(safe-area-inset-top) + 10px) 14px 10px;display:flex;align-items:center;gap:10px}
+  header h1{font-size:17px;margin:0;flex:1}
+  #connState{font-size:12px;padding:3px 8px;border-radius:10px;background:rgba(255,255,255,.18);white-space:nowrap}
+  #connState.on{background:#e8f5e9;color:var(--ok)}
+  main{padding:12px 12px calc(env(safe-area-inset-bottom) + 76px)}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:12px}
+  .card h2{font-size:15px;margin:0 0 10px}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  button{font:inherit;border:1px solid var(--accent);background:var(--accent);color:#fff;border-radius:9px;
+    padding:9px 14px;min-height:40px;cursor:pointer}
+  button.sec{background:#fff;color:var(--accent)}
+  button.danger{background:#fff;color:var(--accent2);border-color:var(--accent2)}
+  button:disabled{opacity:.45;cursor:default}
+  .muted{color:var(--sub);font-size:13px}
+  .hint{font-size:13px;color:var(--sub);line-height:1.6;margin:6px 0 0}
+  .warnbox{background:#fff7e6;border:1px solid #f0d199;color:#6b4a00;border-radius:9px;padding:9px 11px;font-size:13px;line-height:1.6}
+  nav{position:fixed;left:0;right:0;bottom:0;z-index:6;background:#fff;border-top:1px solid var(--line);
+    display:flex;padding-bottom:env(safe-area-inset-bottom)}
+  nav button{flex:1;background:none;border:none;color:var(--sub);border-radius:0;padding:8px 0 10px;font-size:12px;min-height:56px}
+  nav button .ic{display:block;font-size:19px;line-height:1.2}
+  nav button.act{color:var(--accent);font-weight:600}
+  section.page{display:none} section.page.act{display:block}
+  .kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .kpi{background:var(--bg);border-radius:10px;padding:8px 6px;text-align:center}
+  .kpi .v{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}
+  .kpi .l{font-size:11px;color:var(--sub)}
+  canvas{width:100%;display:block}
+  .chartwrap{position:relative}
+  .legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--sub);margin:4px 0 6px}
+  .legend i{display:inline-block;width:10px;height:3px;border-radius:2px;margin-right:4px;vertical-align:middle}
+  table{border-collapse:collapse;width:100%;font-size:12px;font-variant-numeric:tabular-nums}
+  th,td{border-bottom:1px solid var(--line);padding:5px 4px;text-align:right;white-space:nowrap}
+  th:first-child,td:first-child{text-align:left}
+  thead th{position:sticky;top:0;background:#fff}
+  .tablewrap{max-height:55vh;overflow:auto;-webkit-overflow-scrolling:touch}
+  td.zero{color:#b0b8b8}
+  .progress{height:8px;background:var(--line);border-radius:5px;overflow:hidden;margin:8px 0}
+  .progress>div{height:100%;width:0;background:var(--accent);transition:width .2s}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px}
+  label.f{display:flex;flex-direction:column;font-size:12px;color:var(--sub);gap:3px}
+  label.f input{font:inherit;font-size:16px;padding:7px 8px;border:1px solid var(--line);border-radius:8px;width:100%;color:var(--ink)}
+  label.f .st{font-size:11px;min-height:14px}
+  .st.ok{color:var(--ok)} .st.ng{color:var(--accent2)}
+  .seg{display:inline-flex;border:1px solid var(--accent);border-radius:9px;overflow:hidden}
+  .seg button{border:none;border-radius:0;background:#fff;color:var(--accent);min-height:34px;padding:6px 12px}
+  .seg button.act{background:var(--accent);color:#fff}
+  #log{font:11px/1.45 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;max-height:220px;overflow:auto;background:#1d2626;color:#cfe;border-radius:8px;padding:8px;margin-top:8px}
+  details summary{cursor:pointer;color:var(--sub);font-size:13px}
+  .chk{display:flex;gap:8px;align-items:flex-start;font-size:13px;line-height:1.5}
+  .chk input{width:20px;height:20px;margin-top:1px;flex:none}
+  #toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 72px);transform:translateX(-50%);
+    background:#1d2626;color:#fff;padding:9px 14px;border-radius:9px;font-size:13px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:9;max-width:90vw}
+  #toast.show{opacity:.95}
+</style>
+</head>
+<body>
+<header>
+  <h1>BPIモニタ</h1>
+  <span id="connState">未接続</span>
+</header>
+
+<main>
+<!-- ============ 接続 ============ -->
+<section class="page act" id="p-conn">
+  <div class="card" id="noBleCard" hidden>
+    <div class="warnbox">
+      このブラウザは Bluetooth（Web Bluetooth）に対応していません。<br>
+      ・Android：Chrome で開いてください。<br>
+      ・iPhone：App Store の「Bluefy」などの Web Bluetooth 対応ブラウザで開いてください（Safari・iPhone 版 Chrome は非対応）。<br>
+      CSV の読み込みと表示は、このままでも使えます。
+    </div>
+  </div>
+  <div class="card">
+    <h2>本体との接続</h2>
+    <div class="row">
+      <button id="btnConnect">接続する</button>
+      <button id="btnDisconnect" class="sec" disabled>切断</button>
+    </div>
+    <p class="hint">本体をボタン操作で BLE モード（接続待ち）にしてから「接続する」を押し、一覧から「B704PPG」を選んでください。測定中やスリープ中は接続できません。</p>
+    <div id="devInfo" class="muted" style="margin-top:8px"></div>
+  </div>
+  <div class="card">
+    <h2>本体の情報</h2>
+    <div class="row">
+      <button class="sec" id="btnBat" disabled>電池残量</button>
+      <button class="sec" id="btnCount" disabled>記録件数</button>
+      <button class="sec" id="btnHealth" disabled>本体の時刻</button>
+      <button class="sec" id="btnTime" disabled>時刻合わせ</button>
+    </div>
+    <div class="kpis" style="margin-top:10px">
+      <div class="kpi"><div class="v" id="kBat">–</div><div class="l">電池 %</div></div>
+      <div class="kpi"><div class="v" id="kCount">–</div><div class="l">記録件数</div></div>
+      <div class="kpi"><div class="v" id="kTime" style="font-size:13px;line-height:2.4">–</div><div class="l">本体の時刻</div></div>
+    </div>
+  </div>
+  <div class="card">
+    <details>
+      <summary>通信ログ（不具合の調査用）</summary>
+      <div id="log"></div>
+      <div class="row" style="margin-top:6px"><button class="sec" id="btnLogClear">ログを消す</button></div>
+    </details>
+  </div>
+</section>
+
+<!-- ============ データ ============ -->
+<section class="page" id="p-data">
+  <div class="card">
+    <h2>本体から一括取得</h2>
+    <div class="row">
+      <button id="btnDownload" disabled>データを取得</button>
+      <button class="sec" id="btnExport">CSVで保存</button>
+      <label class="sec" style="display:inline-flex"><button class="sec" id="btnImport" type="button">CSVを読み込む</button></label>
+      <input type="file" id="fileImport" accept=".csv,text/csv" hidden>
+    </div>
+    <div class="progress"><div id="dlBar"></div></div>
+    <div id="dlStatus" class="muted">取得するときは本体を BLE モードで接続してください。取得の開始時に本体の時刻をスマホの時刻に合わせます。</div>
+    <div class="chk" style="margin-top:8px">
+      <input type="checkbox" id="chkErase">
+      <label for="chkErase">受信データの検証（MD5）が一致したら、本体の記録を消去する（既存アプリと同じ動作）。オフのままだと、毎回すべての記録が送られてきます。</label>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between">
+      <h2 style="margin:0">記録</h2>
+      <div class="seg" id="rangeSeg">
+        <button data-h="6">6時間</button><button data-h="24" class="act">24時間</button><button data-h="168">7日</button><button data-h="0">全部</button>
+      </div>
+    </div>
+    <div id="dataSummary" class="muted" style="margin:8px 0"></div>
+    <div class="kpis" style="margin-bottom:8px">
+      <div class="kpi"><div class="v" id="kSbpAvg">–</div><div class="l">SBP 平均</div></div>
+      <div class="kpi"><div class="v" id="kHrAvg">–</div><div class="l">HR 平均</div></div>
+      <div class="kpi"><div class="v" id="kOkRate">–</div><div class="l">測定成功率 %</div></div>
+    </div>
+    <div class="legend"><span><i style="background:var(--s1)"></i>SBP</span><span><i style="background:var(--s2)"></i>HR</span></div>
+    <div class="chartwrap"><canvas id="chHist" height="220"></canvas></div>
+    <div class="legend" style="margin-top:10px"><span><i style="background:var(--s3)"></i>体動（Taido）</span><span><i style="background:var(--s4)"></i>VB</span></div>
+    <div class="chartwrap"><canvas id="chHist2" height="140"></canvas></div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between">
+      <h2 style="margin:0">一覧（新しい順）</h2>
+      <button class="danger" id="btnClearLocal">アプリ内の記録を消去</button>
+    </div>
+    <p class="hint">BPN=0 の行は測定タイムアウト（外れ値）です。SBP・VB はアプリ側で計算しています（計算式は「設定」を参照）。</p>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>時刻</th><th>BPN</th><th>SBP</th><th>HR</th><th>VB</th><th>体動</th><th>noise</th><th>max</th><th>max2</th><th>min</th></tr></thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ============ リアルタイム ============ -->
+<section class="page" id="p-rt">
+  <div class="card">
+    <h2>リアルタイム測定</h2>
+    <div class="row">
+      <button id="btnRtStart" disabled>開始</button>
+      <button class="sec" id="btnRtStop" disabled>停止</button>
+    </div>
+    <p class="hint">本体がリアルタイムモードに入り、1 回の解析ごと（数秒ごと）に結果が届きます。電池が 10% 未満になると本体側で停止します。</p>
+    <div class="kpis" style="margin-top:8px">
+      <div class="kpi"><div class="v" id="rSbp">–</div><div class="l">SBP（計算）</div></div>
+      <div class="kpi"><div class="v" id="rHr">–</div><div class="l">HR</div></div>
+      <div class="kpi"><div class="v" id="rBpn">–</div><div class="l">BPN</div></div>
+      <div class="kpi"><div class="v" id="rVb">–</div><div class="l">VB</div></div>
+      <div class="kpi"><div class="v" id="rEst">–</div><div class="l">EST</div></div>
+      <div class="kpi"><div class="v" id="rN">0</div><div class="l">受信数</div></div>
+    </div>
+  </div>
+  <div class="card">
+    <h2>脈波の形（最新の解析結果から描画）</h2>
+    <div class="chartwrap"><canvas id="chPulse" height="170"></canvas></div>
+    <p class="hint">谷（min）→ 1 つ目の山（max、tmax1）→ 2 つ目の山（max2、tmax2）を結んだ模式図です。生の波形は下の「生波形」で見られます。</p>
+  </div>
+  <div class="card">
+    <div class="legend"><span><i style="background:var(--s1)"></i>SBP</span><span><i style="background:var(--s2)"></i>HR</span></div>
+    <div class="chartwrap"><canvas id="chRt" height="190"></canvas></div>
+  </div>
+  <div class="card">
+    <h2>生波形（デバッグ機能）</h2>
+    <div class="row">
+      <button class="sec" id="btnRawStart" disabled>開始</button>
+      <button class="sec" id="btnRawStop" disabled>停止</button>
+      <span class="muted" id="rawRate"></span>
+    </div>
+    <p class="hint">本体のデバッグ機能（PPG の AD 値を BLE で送る）を使います。届く間隔は本体の処理によるため、細かい波形にならないことがあります。</p>
+    <div class="chartwrap"><canvas id="chRaw" height="170"></canvas></div>
+  </div>
+</section>
+
+<!-- ============ 設定 ============ -->
+<section class="page" id="p-set">
+  <div class="card">
+    <h2>本体に送る設定</h2>
+    <p class="hint" style="margin-top:0">本体から現在の設定を読み出す命令はないため、ここに表示されるのは「このアプリで最後に保存した値」です。変更して「本体に送信」を押すと、すべての項目を本体に書き込みます。</p>
+    <div class="grid2" id="devFields"></div>
+    <div class="row" style="margin-top:12px">
+      <button id="btnSend" disabled>本体に送信</button>
+      <button class="sec" id="btnSaveDev">アプリに保存のみ</button>
+    </div>
+    <div id="sendStatus" class="muted" style="margin-top:6px"></div>
+  </div>
+  <div class="card">
+    <h2>アプリ側の係数（CSV の先頭に記録）</h2>
+    <div class="grid2" id="appFields"></div>
+    <div class="row" style="margin-top:12px"><button class="sec" id="btnSaveApp">保存</button></div>
+    <p class="hint">
+      SBP は本体用ライブラリの f_SBP() と同じ式で計算します。式に入れる α は「α係数（α0）×（300 ÷ BPN0）²」、α2 も同じく「α係数2 ×（300 ÷ BPN0）²」です（例：1.6 ×（300 ÷ 325）² ≒ 1.36）。<span id="alphaNow"></span><br>
+      係数k・k2 は式の中で ÷10000 される整数です。<br>
+      VB =（data_max − data_min）÷ 16（四捨五入）。DBP は既存の CSV と同じく 0 です。<br>
+      本体から取得した記録の SBP は、取得した時点の係数で計算して保存します。CSV から読み込んだ記録は、CSV に書かれた SBP をそのまま使います。
+    </p>
+  </div>
+</section>
+</main>
+
+<nav>
+  <button data-p="p-conn" class="act"><span class="ic">⦿</span>接続</button>
+  <button data-p="p-data"><span class="ic">▤</span>データ</button>
+  <button data-p="p-rt"><span class="ic">∿</span>リアルタイム</button>
+  <button data-p="p-set"><span class="ic">⚙</span>設定</button>
+</nav>
+<div id="toast"></div>
+
+<script>
+// ===================================================================
+// CORE-BEGIN  （BLE に依存しない処理。テストでも使う）
+// ===================================================================
+const BPI = (() => {
+  // ---- UUID（ファーム gatts_attr_db_def.c の 128bit UUID を文字列にしたもの）
+  const SVC_UUID    = '501c3a1b-ac27-09b3-94f3-fd1166531fa1';
+  const WRITE_UUID  = '511c3a1b-ac27-09b3-94f3-fd1166531fa1';
+  const NOTIFY_UUID = '521c3a1b-ac27-09b3-94f3-fd1166531fa1';
+
+  // ---- CRC8（Dallas/Maxim、ファームの CRC8Table と同じ）
+  const CRC_TABLE = (() => {
+    const t = new Uint8Array(256);
+    for (let i = 0; i < 256; i++) {
+      let c = i;
+      for (let k = 0; k < 8; k++) c = (c & 1) ? ((c >>> 1) ^ 0x8C) : (c >>> 1);
+      t[i] = c;
+    }
+    return t;
+  })();
+  function crc8(bytes, len = bytes.length) {
+    let c = 0;
+    for (let i = 0; i < len; i++) c = CRC_TABLE[c ^ bytes[i]];
+    return c;
+  }
+  function withCrc(arr) {
+    const b = new Uint8Array(arr.length + 1);
+    b.set(arr); b[arr.length] = crc8(b, arr.length);
+    return b;
+  }
+  function crcOk(b) { return b.length >= 2 && crc8(b, b.length - 1) === b[b.length - 1]; }
+
+  // ---- 日時 6 バイト（年は tm_year = 西暦 − 1900）
+  function dateBytes(d) {
+    return [d.getFullYear() - 1900, d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds()];
+  }
+
+  // ---- コマンド
+  const cmd = {
+    enterDataSend: (d) => withCrc([0x01, ...dateBytes(d)]),
+    ackDataSend:   ()  => withCrc([0x03]),            // 本体の記録を消去する
+    enterRt:       ()  => withCrc([0x51]),
+    exitRt:        ()  => withCrc([0x5F]),
+    setU16:  (code, v) => withCrc([code, (v >> 8) & 0xFF, v & 0xFF]),
+    setLed:  (pwm, dc) => withCrc([0xA4, pwm & 0xFF, dc & 0xFF]),
+    health:        ()  => withCrc([0xC1, 0x00]),
+    rawStart:      ()  => withCrc([0xC2, 0x00]),
+    rawStop:       ()  => withCrc([0xC2, 0xFF]),
+    flashCount:    ()  => withCrc([0xC6, 0x01]),
+    battery:       ()  => withCrc([0xCA, 0x00]),
+    setTime:       (d) => withCrc([0xCB, 0x00, ...dateBytes(d)]),
+  };
+
+  // ---- 本体に送る設定（コマンドコード）
+  const DEV_PARAMS = [
+    {key:'interval',  label:'測定間隔（秒）',        csv:'測定間隔',          code:0xA0, def:90},
+    {key:'tNormal',   label:'計測時間・通常（ms）',  csv:'計測時間（通常）',  code:0xA1, def:1800},
+    {key:'tRt',       label:'計測時間・リアル（ms）',csv:'計測時間（リアル）',code:0xA2, def:1800},
+    {key:'ledColor',  label:'LED色',                 csv:'LED色',             code:0xA3, def:3},
+    {key:'ledDc',     label:'LED電流',               csv:'LED電流',           code:0xA4, def:40},
+    {key:'ledPwm',    label:'LED PWM',               csv:'LEDPWM',            code:0xA4, def:100},
+    {key:'avgNum',    label:'移動平均数',            csv:'移動平均数',        code:0xA5, def:3},
+    {key:'waveTh',    label:'周波数上限',            csv:'周波数上限',        code:0xA6, def:2380},
+    {key:'waveOff',   label:'周波数オフセット',      csv:'周波数オフセット',  code:0xA7, def:15},
+    {key:'sbp0',      label:'SBP0',                  csv:'SBP0',              code:0xA8, def:116},
+    {key:'dbp0',      label:'DBP0',                  csv:'DBP0',              code:0xA9, def:75},
+    {key:'bpn0',      label:'BPN0',                  csv:'BPN0',              code:0xAA, def:325},
+  ];
+  // ---- アプリ側だけで使う係数（CSV の先頭に書く）
+  const APP_PARAMS = [
+    {key:'alpha',  label:'α係数',       csv:'α係数',        def:1.6},
+    {key:'vb0',    label:'VB0',         csv:'VB0',          def:33},
+    {key:'k',      label:'係数k',       csv:'係数k',        def:0},
+    {key:'m',      label:'脈圧係数m',   csv:'脈圧係数m',    def:0},
+    {key:'hr0',    label:'HR0',         csv:'HR0',          def:60},
+    {key:'alpha2', label:'α係数2',      csv:'α係数2',       def:0},
+    {key:'k2',     label:'k2',          csv:'k2',           def:0},
+    {key:'noiseOff',label:'ノイズオフセット',csv:'ノイズオフセット',def:0},
+    {key:'noiseK', label:'ノイズ係数',  csv:'ノイズ係数',   def:3},
+    {key:'motionK',label:'体動係数',    csv:'体動係数',     def:3},
+  ];
+  // CSV 先頭の並び順（既存 CSV と同じ）
+  const CSV_HEAD_ORDER = ['測定間隔','計測時間（通常）','計測時間（リアル）','LED色','LED電流','LEDPWM','移動平均数',
+    '周波数上限','周波数オフセット','SBP0','DBP0','BPN0','α係数','VB0','係数k','脈圧係数m','HR0','α係数2','k2',
+    'ノイズオフセット','ノイズ係数','体動係数'];
+  const CSV_COLS = 'Time,BPN,SBP,DBP,HR,VB,Taido,noise,data_max,data_max2,data_min,EST,Device ID,TimeFix';
+
+  function defaults() {
+    const s = {};
+    for (const p of DEV_PARAMS) s[p.key] = p.def;
+    for (const p of APP_PARAMS) s[p.key] = p.def;
+    return s;
+  }
+
+  // ---- 計算
+  // SBP：本体用ライブラリの f_SBP() と同じ計算（float の丸めと C の整数除算も再現）
+  //   α係数・α係数2 は画面の値（例 1.6）を 100 倍した整数として式に入れる（式の中で ÷100）
+  //   係数k・k2 は式の中で ÷10000 する整数、VB0・HR0 はそのまま
+  const f32 = Math.fround;
+  function fSBP(sbp0, alpha, dbp0, bpn0, bpn_fin, vb, vb0, k, hr0, alpha2, hr, k2) {
+    const u16 = (v) => (Math.round(v) & 0xFFFF);
+    sbp0 = u16(sbp0); alpha = u16(alpha); dbp0 = u16(dbp0); bpn0 = u16(bpn0); bpn_fin = u16(bpn_fin);
+    vb = u16(vb); vb0 = u16(vb0); k = u16(k); hr0 = u16(hr0); alpha2 = u16(alpha2); hr = u16(hr); k2 = u16(k2);
+    if (!bpn_fin) return 0;
+    const r = f32(f32(bpn0) / f32(bpn_fin));
+    const vbTerm = (kk) => f32(1 + f32(f32(f32(vb) - f32(vb0)) * f32(kk)) / f32(10000));
+    const SBP1 = f32(f32(f32(sbp0) + f32(f32(f32(sbp0 - dbp0) * f32(alpha)) / f32(100)) * f32(f32(r * r) - 1)) * vbTerm(k));
+    const i16 = (v) => (v << 16) >> 16;          // 戻り値は int16_t
+    if (alpha2 === 0) return i16(Math.trunc(SBP1));
+    if (hr > 0) {
+      const w = f32(f32(f32(bpn0) + f32(f32(60 / f32(hr0)) * 1000)) / f32(f32(bpn_fin) + f32(f32(60 / f32(hr)) * 1000)));
+      const SBP2 = f32(f32(f32(sbp0) + f32(f32(f32(sbp0 - dbp0) * f32(alpha2)) / f32(100)) * f32(f32(w * w) - 1)) * vbTerm(k2));
+      const q = Math.trunc(hr0 / hr);            // C では uint16 どうしの割り算なので整数になる
+      return i16(Math.trunc(f32(f32(SBP1 * q) + f32(SBP2 * (1 - q)))));
+    }
+    return 0;
+  }
+  // α（式に入れる値）= α0 ×（300 ÷ BPN0）²。α0 は設定画面の「α係数」（例 1.6）
+  //   式には 100 倍して小数点以下を切り捨てた整数を入れる（例 1.6×(300/325)²×100 = 136.3 → 136）
+  //   α係数2 も同じ補正をする：α2（式に入れる値）= α係数2 ×（300 ÷ BPN0）²
+  function corrAlpha(a, s) {
+    if (!s.bpn0) return 0;
+    const r = 300 / s.bpn0;
+    return Math.trunc(a * r * r * 100 + 1e-9);
+  }
+  function alphaEff(s)  { return corrAlpha(s.alpha, s); }
+  function alpha2Eff(s) { return corrAlpha(s.alpha2, s); }
+  function calcSbp(bpn, vb, hr, s) {
+    if (!bpn) return 0;
+    return fSBP(s.sbp0, alphaEff(s), s.dbp0, s.bpn0, bpn, vb, s.vb0, s.k, s.hr0, alpha2Eff(s), hr, s.k2);
+  }
+  function calcVb(max, min) { return Math.floor((max - min) / 16 + 0.5); }
+
+  // ---- 受信パケットの解釈
+  const be16 = (b, i) => (b[i] << 8) | b[i + 1];
+  function parsePacket(b) {
+    const ok = crcOk(b);
+    const t = b[0];
+    if (t === 0x01 && b.length === 23) {
+      const idx = ((b[1] << 24) >>> 0) + (b[2] << 16) + (b[3] << 8) + b[4];
+      const r = b.subarray(5, 22);
+      return {type:'hist', ok, idx, raw:b.slice(1, 22), rec:decodeRecord(r)};
+    }
+    if (t === 0x02 && b.length === 18) return {type:'md5', ok, md5:hex(b.subarray(1, 17))};
+    if (t === 0x51 && b.length === 16) {   // 0x51 + 14 バイト + CRC
+      return {type:'rt', ok, bpn:be16(b,1), max:be16(b,3), max2:be16(b,5), min:be16(b,7),
+              hr:b[9], tmax1:be16(b,10), tmax2:be16(b,12), est:b[14]};
+    }
+    if (t === 0xC1 && b[1] === 0x00 && b.length === 12) {
+      return {type:'health', ok, date:Array.from(b.subarray(2, 8))};
+    }
+    if (t === 0xC2 && b[1] === 0x00 && b.length === 5) return {type:'raw', ok, v:be16(b,2)};
+    if (t === 0xC6 && b.length === 5) return {type: b[1] === 0x01 ? 'count' : 'usage', ok, v:be16(b,2)};
+    if (t === 0xCA && b.length === 3) return {type:'battery', ok, v:b[1]};
+    if (t >= 0xA0 && t <= 0xAF && b.length === 3) return {type:'ack', ok, code:t, result:b[1]};
+    if (b.length === 4 && b[1] === 0xCB) return {type:'ack', ok, code:0xCB00, result:b[2]};
+    return {type:'unknown', ok};
+  }
+  function decodeRecord(r) {
+    return {
+      date: new Date(r[0] + 1900, r[1] - 1, r[2], r[3], r[4], r[5]),
+      bpn: be16(r,6), max: be16(r,8), max2: be16(r,10), min: be16(r,12),
+      hr: r[14], motion: r[15], noise: r[16],
+    };
+  }
+
+  // ---- CSV
+  const pad2 = (n) => String(n).padStart(2, '0');
+  function fmtTime(d) {   // 例: 2026/12/21  0:00:20
+    return `${d.getFullYear()}/${pad2(d.getMonth()+1)}/${pad2(d.getDate())}  ${d.getHours()}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+  }
+  function parseTime(str) {
+    const m = String(str).trim().match(/^(\d{4})[\/-](\d{1,2})[\/-](\d{1,2})\s+(\d{1,2}):(\d{1,2})(?::(\d{1,2}))?/);
+    if (!m) return null;
+    return new Date(+m[1], +m[2]-1, +m[3], +m[4], +m[5], +(m[6]||0));
+  }
+  function buildCsv(records, s) {
+    const lines = [];
+    const byCsv = {};
+    for (const p of DEV_PARAMS) byCsv[p.csv] = s[p.key];
+    for (const p of APP_PARAMS) if (p.csv) byCsv[p.csv] = s[p.key];
+    for (const k of CSV_HEAD_ORDER) lines.push(`${k},${byCsv[k]}`);
+    lines.push('');
+    lines.push(CSV_COLS);
+    for (const r of records) {
+      const vb  = r.vb  != null ? r.vb  : calcVb(r.max, r.min);
+      const sbp = r.sbp != null ? r.sbp : calcSbp(r.bpn, vb, r.hr, s);
+      lines.push([fmtTime(r.date), r.bpn, sbp, r.dbp ?? 0, r.hr, vb, r.motion, r.noise,
+        r.max, r.max2, r.min, r.est ?? '', r.deviceId || '', r.timeFix ?? 0].join(','));
+    }
+    return '\uFEFF' + lines.join('\n') + '\n';
+  }
+  function parseCsv(text) {
+    text = text.replace(/^\uFEFF/, '');
+    const lines = text.split(/\r?\n/);
+    const settings = {};
+    const records = [];
+    let i = 0;
+    const csvToKey = {};
+    for (const p of DEV_PARAMS) csvToKey[p.csv] = p.key;
+    for (const p of APP_PARAMS) if (p.csv) csvToKey[p.csv] = p.key;
+    for (; i < lines.length; i++) {
+      const L = lines[i];
+      if (L.startsWith('Time,')) { i++; break; }
+      const [k, v] = L.split(',');
+      if (k in csvToKey && v !== undefined && v !== '') settings[csvToKey[k]] = Number(v);
+    }
+    for (; i < lines.length; i++) {
+      const c = lines[i].split(',');
+      if (c.length < 11) continue;
+      const date = parseTime(c[0]);
+      if (!date) continue;
+      records.push({date, bpn:+c[1], sbp:+c[2], dbp:+c[3], hr:+c[4], vb:+c[5], motion:+c[6], noise:+c[7],
+        max:+c[8], max2:+c[9], min:+c[10], est:c[11] ?? '', deviceId:c[12] || '', timeFix:+(c[13]||0)});
+    }
+    return {settings, records};
+  }
+
+  // ---- MD5（本体が最後に送る検証値と照合するため）
+  function md5(bytes) {
+    const K = new Uint32Array(64), S = [7,12,17,22,7,12,17,22,7,12,17,22,7,12,17,22,5,9,14,20,5,9,14,20,5,9,14,20,5,9,14,20,
+      4,11,16,23,4,11,16,23,4,11,16,23,4,11,16,23,6,10,15,21,6,10,15,21,6,10,15,21,6,10,15,21];
+    for (let i = 0; i < 64; i++) K[i] = Math.floor(Math.abs(Math.sin(i + 1)) * 4294967296) >>> 0;
+    const len = bytes.length, nBlk = ((len + 8) >> 6) + 1;
+    const buf = new Uint8Array(nBlk * 64); buf.set(bytes); buf[len] = 0x80;
+    const bitLen = len * 8;
+    const dv = new DataView(buf.buffer);
+    dv.setUint32(buf.length - 8, bitLen >>> 0, true);
+    dv.setUint32(buf.length - 4, Math.floor(bitLen / 4294967296), true);
+    let a0 = 0x67452301, b0 = 0xefcdab89, c0 = 0x98badcfe, d0 = 0x10325476;
+    const M = new Uint32Array(16);
+    for (let o = 0; o < buf.length; o += 64) {
+      for (let j = 0; j < 16; j++) M[j] = dv.getUint32(o + j * 4, true);
+      let A = a0, B = b0, C = c0, D = d0;
+      for (let i = 0; i < 64; i++) {
+        let F, g;
+        if (i < 16) { F = (B & C) | (~B & D); g = i; }
+        else if (i < 32) { F = (D & B) | (~D & C); g = (5 * i + 1) % 16; }
+        else if (i < 48) { F = B ^ C ^ D; g = (3 * i + 5) % 16; }
+        else { F = C ^ (B | ~D); g = (7 * i) % 16; }
+        F = (F + A + K[i] + M[g]) >>> 0;
+        A = D; D = C; C = B;
+        B = (B + ((F << S[i]) | (F >>> (32 - S[i])))) >>> 0;
+      }
+      a0 = (a0 + A) >>> 0; b0 = (b0 + B) >>> 0; c0 = (c0 + C) >>> 0; d0 = (d0 + D) >>> 0;
+    }
+    const out = new Uint8Array(16), od = new DataView(out.buffer);
+    od.setUint32(0, a0, true); od.setUint32(4, b0, true); od.setUint32(8, c0, true); od.setUint32(12, d0, true);
+    return hex(out);
+  }
+  function hex(b) { return Array.from(b, x => x.toString(16).padStart(2, '0')).join(''); }
+
+  return {SVC_UUID, WRITE_UUID, NOTIFY_UUID, crc8, withCrc, crcOk, cmd, DEV_PARAMS, APP_PARAMS, CSV_HEAD_ORDER,
+    defaults, fSBP, alphaEff, alpha2Eff, calcSbp, calcVb, parsePacket, decodeRecord, buildCsv, parseCsv, fmtTime, parseTime, md5, hex, dateBytes};
+})();
+if (typeof module !== 'undefined') module.exports = BPI;
+// CORE-END
+// ===================================================================
+
+if (typeof document !== 'undefined') (function app() {
+  const $ = (id) => document.getElementById(id);
+  const LS_SET = 'bpi_settings_v1', LS_REC = 'bpi_records_v1';
+
+  // ---------------- 状態 ----------------
+  let settings = Object.assign(BPI.defaults(), load(LS_SET, {}));
+  let records = (load(LS_REC, []) || []).map(r => Object.assign(r, {date: new Date(r.date)}));
+  let dev = null, chWrite = null, chNotify = null;
+  let rangeHours = 24;
+
+  function load(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } }
+  function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { toast('端末への保存に失敗しました（容量不足の可能性）'); } }
+  function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2600); }
+  function log(msg) { const el = $('log'); const ts = new Date().toTimeString().slice(0, 8); el.textContent += `${ts} ${msg}\n`; if (el.textContent.length > 20000) el.textContent = el.textContent.slice(-15000); el.scrollTop = el.scrollHeight; }
+
+  // ---------------- タブ ----------------
+  document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
+    document.querySelectorAll('nav button').forEach(x => x.classList.toggle('act', x === b));
+    document.querySelectorAll('section.page').forEach(p => p.classList.toggle('act', p.id === b.dataset.p));
+    if (b.dataset.p === 'p-data') renderData();
+    if (b.dataset.p === 'p-rt') { drawRt(); drawPulse(); drawRaw(); }
+    window.scrollTo(0, 0);
+  });
+
+  // ---------------- BLE ----------------
+  const hasBle = !!(navigator.bluetooth && navigator.bluetooth.requestDevice);
+  if (!hasBle) { $('noBleCard').hidden = false; $('btnConnect').disabled = true; }
+
+  let q = Promise.resolve();
+  function send(bytes, label) {   // 書き込みは 1 つずつ順番に
+    q = q.then(async () => {
+      if (!chWrite) throw new Error('未接続です');
+      log(`→ ${label || ''} ${BPI.hex(bytes)}`);
+      if (chWrite.writeValueWithResponse) await chWrite.writeValueWithResponse(bytes);
+      else await chWrite.writeValue(bytes);
+    }).catch(e => { log('送信エラー: ' + e.message); toast('送信できませんでした: ' + e.message); });
+    return q;
+  }
+
+  $('btnConnect').onclick = async () => {
+    try {
+      dev = await navigator.bluetooth.requestDevice({
+        filters: [{namePrefix: 'B704'}, {services: [BPI.SVC_UUID]}],
+        optionalServices: [BPI.SVC_UUID],
+      });
+      dev.addEventListener('gattserverdisconnected', onDisconnected);
+      setConn('接続中…', false);
+      const server = await dev.gatt.connect();
+      const svc = await server.getPrimaryService(BPI.SVC_UUID);
+      chWrite = await svc.getCharacteristic(BPI.WRITE_UUID);
+      chNotify = await svc.getCharacteristic(BPI.NOTIFY_UUID);
+      chNotify.addEventListener('characteristicvaluechanged', onNotify);
+      await chNotify.startNotifications();
+      setConn('接続中', true);
+      $('devInfo').textContent = `接続先: ${dev.name || '(名前なし)'}　ID: ${dev.id}`;
+      log('接続しました ' + (dev.name || '') + ' ' + dev.id);
+      send(BPI.cmd.battery(), '電池残量');
+    } catch (e) {
+      if (e.name !== 'NotFoundError') { toast('接続できませんでした: ' + e.message); log('接続エラー: ' + e.message); }
+      setConn('未接続', false);
+    }
+  };
+  $('btnDisconnect').onclick = () => { if (dev && dev.gatt.connected) dev.gatt.disconnect(); };
+  function onDisconnected() {
+    chWrite = chNotify = null; setConn('未接続', false); log('切断されました');
+    if (dl.active) finishDownload('切断されたため取得を中断しました');
+    rt.running = false; raw.running = false; updateRtButtons();
+  }
+  function setConn(text, on) {
+    const el = $('connState'); el.textContent = text; el.classList.toggle('on', on);
+    ['btnDisconnect','btnBat','btnCount','btnHealth','btnTime','btnDownload','btnSend'].forEach(id => $(id).disabled = !on);
+    updateRtButtons();
+  }
+  function connected() { return !!chWrite; }
+
+  function onNotify(ev) {
+    const b = new Uint8Array(ev.target.value.buffer.slice(ev.target.value.byteOffset, ev.target.value.byteOffset + ev.target.value.byteLength));
+    const p = BPI.parsePacket(b);
+    if (p.type !== 'raw' && p.type !== 'hist') log(`← ${BPI.hex(b)} (${p.type}${p.ok ? '' : ' CRC NG'})`);
+    if (!p.ok) { if (p.type === 'hist') dl.crcNg++; return; }
+    switch (p.type) {
+      case 'hist': onHist(p); break;
+      case 'md5': onMd5(p); break;
+      case 'rt': onRt(p); break;
+      case 'raw': onRaw(p); break;
+      case 'battery': $('kBat').textContent = p.v; break;
+      case 'count': $('kCount').textContent = p.v; break;
+      case 'health': { const d = p.date; $('kTime').textContent = `${d[0] + 1900}/${d[1]}/${d[2]} ${d[3]}:${String(d[4]).padStart(2,'0')}`; break; }
+      case 'ack': onAck(p); break;
+    }
+  }
+
+  // ---------------- 本体情報 ----------------
+  $('btnBat').onclick = () => send(BPI.cmd.battery(), '電池残量');
+  $('btnCount').onclick = () => send(BPI.cmd.flashCount(), '記録件数');
+  $('btnHealth').onclick = () => send(BPI.cmd.health(), '本体の時刻');
+  $('btnTime').onclick = async () => { await send(BPI.cmd.setTime(new Date()), '時刻合わせ'); setTimeout(() => send(BPI.cmd.health(), '本体の時刻'), 400); };
+  $('btnLogClear').onclick = () => $('log').textContent = '';
+
+  // ---------------- 一括取得 ----------------
+  const dl = {active:false, list:[], raws:[], crcNg:0, timer:null, expected:null};
+  $('btnDownload').onclick = async () => {
+    if (!connected()) return;
+    Object.assign(dl, {active:true, list:[], raws:[], crcNg:0, expected:null});
+    $('dlBar').style.width = '0';
+    $('dlStatus').textContent = '記録件数を確認しています…';
+    $('btnDownload').disabled = true;
+    // 件数を先に聞いて進み具合の表示に使う
+    const before = $('kCount').textContent;
+    await send(BPI.cmd.flashCount(), '記録件数');
+    await new Promise(r => setTimeout(r, 500));
+    const n = parseInt($('kCount').textContent, 10);
+    dl.expected = Number.isFinite(n) && n > 0 ? n : null;
+    $('dlStatus').textContent = '受信中… 0 件';
+    await send(BPI.cmd.enterDataSend(new Date()), 'データ送信モード（時刻合わせ込み）');
+    armTimeout(8000);
+  };
+  function armTimeout(ms) {
+    clearTimeout(dl.timer);
+    dl.timer = setTimeout(() => finishDownload(dl.list.length ? '本体からの終了通知（MD5）が届きませんでした' : '本体からデータが届きませんでした（記録が 0 件の可能性があります）'), ms);
+  }
+  function onHist(p) {
+    if (!dl.active) return;
+    dl.list.push(p); dl.raws.push(p.raw);
+    const n = dl.list.length;
+    $('dlStatus').textContent = `受信中… ${n} 件` + (dl.expected ? ` / ${dl.expected} 件` : '');
+    if (dl.expected) $('dlBar').style.width = Math.min(100, n / dl.expected * 100) + '%';
+    armTimeout(5000);
+  }
+  async function onMd5(p) {
+    if (!dl.active) return;
+    let total = 0; for (const r of dl.raws) total += r.length;
+    const all = new Uint8Array(total); let o = 0; for (const r of dl.raws) { all.set(r, o); o += r.length; }
+    const mine = BPI.md5(all);
+    const match = mine === p.md5 && dl.crcNg === 0;
+    log(`MD5 本体=${p.md5} アプリ=${mine} ${match ? '一致' : '不一致'}`);
+    let msg = match ? `${dl.list.length} 件を受信しました（検証OK）` : `${dl.list.length} 件を受信しましたが、検証値が一致しません（取りこぼしの可能性）`;
+    if (match && $('chkErase').checked && dl.list.length > 0) {
+      await send(BPI.cmd.ackDataSend(), '受信完了（本体の記録を消去）');
+      msg += '。本体の記録を消去しました';
+    }
+    finishDownload(msg, true);
+  }
+  function finishDownload(msg, done) {
+    clearTimeout(dl.timer);
+    if (!dl.active) return;
+    dl.active = false;
+    const id = dev ? dev.id : '';
+    const added = mergeRecords(dl.list.map(p => {
+      const r = Object.assign({}, p.rec, {deviceId: id, timeFix: 0, dbp: 0});
+      r.vb = BPI.calcVb(r.max, r.min); r.sbp = BPI.calcSbp(r.bpn, r.vb, r.hr, settings);
+      return r;
+    }));
+    $('dlBar').style.width = done ? '100%' : $('dlBar').style.width;
+    $('dlStatus').textContent = `${msg}（新しい記録 ${added} 件を追加）`;
+    $('btnDownload').disabled = !connected();
+    toast(msg);
+    renderData();
+  }
+  function mergeRecords(list) {
+    const keyOf = r => r.date.getTime() + '|' + r.bpn + '|' + r.hr + '|' + r.max;
+    const have = new Set(records.map(keyOf));
+    let added = 0;
+    for (const r of list) { const k = keyOf(r); if (!have.has(k)) { have.add(k); records.push(r); added++; } }
+    records.sort((a, b) => a.date - b.date);
+    save(LS_REC, records);
+    return added;
+  }
+
+  // ---------------- CSV ----------------
+  $('btnExport').onclick = () => {
+    if (!records.length) { toast('保存する記録がありません'); return; }
+    const csv = BPI.buildCsv(records, settings);
+    const d = new Date(), p = (n) => String(n).padStart(2, '0');
+    const name = `BPI_${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}.csv`;
+    const blob = new Blob([csv], {type: 'text/csv'});
+    const file = new File([blob], name, {type: 'text/csv'});
+    if (navigator.canShare && navigator.canShare({files: [file]}) && /iPhone|iPad|Android/i.test(navigator.userAgent)) {
+      navigator.share({files: [file], title: name}).catch(() => downloadBlob(blob, name));
+    } else downloadBlob(blob, name);
+  };
+  function downloadBlob(blob, name) {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  }
+  $('btnImport').onclick = () => $('fileImport').click();
+  $('fileImport').onchange = async (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    const {settings: s, records: list} = BPI.parseCsv(await f.text());
+    const added = mergeRecords(list);
+    toast(`CSV から ${list.length} 件を読み込みました（新規 ${added} 件）`);
+    if (Object.keys(s).length && confirm('CSV の先頭に書かれた設定値を、アプリの設定に反映しますか？')) {
+      Object.assign(settings, s); save(LS_SET, settings); renderSettings();
+    }
+    e.target.value = '';
+    renderData();
+  };
+  $('btnClearLocal').onclick = () => {
+    if (!records.length) return;
+    if (!confirm(`アプリ内の記録 ${records.length} 件を消去します。本体の記録は消えません。よろしいですか？`)) return;
+    records = []; save(LS_REC, records); renderData();
+  };
+
+  // ---------------- データ表示 ----------------
+  document.querySelectorAll('#rangeSeg button').forEach(b => b.onclick = () => {
+    document.querySelectorAll('#rangeSeg button').forEach(x => x.classList.toggle('act', x === b));
+    rangeHours = +b.dataset.h; renderData();
+  });
+  function view() {
+    if (!records.length) return [];
+    if (!rangeHours) return records;
+    const end = records[records.length - 1].date.getTime();
+    return records.filter(r => r.date.getTime() >= end - rangeHours * 3600e3);
+  }
+  function vbOf(r) { return r.vb != null && !Number.isNaN(r.vb) ? r.vb : BPI.calcVb(r.max, r.min); }
+  function sbpOf(r) { return r.sbp != null && !Number.isNaN(r.sbp) ? r.sbp : BPI.calcSbp(r.bpn, vbOf(r), r.hr, settings); }
+  function renderData() {
+    const v = view();
+    const ok = v.filter(r => r.bpn > 0);
+    $('dataSummary').textContent = records.length
+      ? `表示 ${v.length} 件（アプリ内 全 ${records.length} 件）　${BPI.fmtTime(v[0].date)} 〜 ${BPI.fmtTime(v[v.length-1].date)}`
+      : 'まだ記録がありません。本体から取得するか、CSV を読み込んでください。';
+    const avg = (a) => a.length ? Math.round(a.reduce((s, x) => s + x, 0) / a.length) : '–';
+    $('kSbpAvg').textContent = avg(ok.map(sbpOf));
+    $('kHrAvg').textContent = avg(v.filter(r => r.hr > 0).map(r => r.hr));
+    $('kOkRate').textContent = v.length ? Math.round(ok.length / v.length * 100) : '–';
+    drawChart($('chHist'), [
+      {color: css('--s1'), pts: ok.map(r => [r.date.getTime(), sbpOf(r)])},
+      {color: css('--s2'), pts: v.filter(r => r.hr > 0).map(r => [r.date.getTime(), r.hr])},
+    ], {time: true, dots: true});
+    drawChart($('chHist2'), [
+      {color: css('--s3'), pts: v.map(r => [r.date.getTime(), r.motion])},
+      {color: css('--s4'), pts: v.map(r => [r.date.getTime(), vbOf(r)])},
+    ], {time: true});
+    const rows = v.slice().reverse().slice(0, 500).map(r => {
+      const z = r.bpn > 0 ? '' : ' class="zero"';
+      return `<tr><td>${BPI.fmtTime(r.date).slice(5)}</td><td${z}>${r.bpn}</td><td${z}>${sbpOf(r)}</td><td>${r.hr}</td><td>${vbOf(r)}</td><td>${r.motion}</td><td>${r.noise}</td><td>${r.max}</td><td>${r.max2}</td><td>${r.min}</td></tr>`;
+    }).join('');
+    $('tbody').innerHTML = rows + (v.length > 500 ? `<tr><td colspan="10" class="muted">（表示は新しい 500 件まで。CSV にはすべて入ります）</td></tr>` : '');
+  }
+  function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+
+  // ---------------- グラフ（canvas） ----------------
+  function drawChart(cv, series, opt = {}) {
+    const dpr = window.devicePixelRatio || 1;
+    if (!cv.dataset.h) cv.dataset.h = cv.getAttribute('height');   // 元の高さ（CSS px）を覚えておく
+    const W = cv.clientWidth || 320, H = +cv.dataset.h;
+    cv.width = W * dpr; cv.height = H * dpr; cv.style.height = H + 'px';
+    const g = cv.getContext('2d'); g.scale(dpr, dpr); g.clearRect(0, 0, W, H);
+    const all = series.flatMap(s => s.pts);
+    g.font = '11px -apple-system,sans-serif'; g.fillStyle = '#8a9696';
+    if (!all.length) { g.fillText('データなし', W / 2 - 24, H / 2); return; }
+    let x0 = Math.min(...all.map(p => p[0])), x1 = Math.max(...all.map(p => p[0]));
+    let y0 = opt.yMin ?? Math.min(...all.map(p => p[1])), y1 = opt.yMax ?? Math.max(...all.map(p => p[1]));
+    if (x1 === x0) x1 = x0 + 1;
+    const padY = (y1 - y0) * 0.08 || 5; y0 -= padY; y1 += padY;
+    const L = 34, R = 8, T = 8, B = opt.time ? 22 : 8;
+    const X = x => L + (x - x0) / (x1 - x0) * (W - L - R);
+    const Y = y => T + (1 - (y - y0) / (y1 - y0)) * (H - T - B);
+    g.strokeStyle = '#e6ebeb'; g.lineWidth = 1;
+    for (let i = 0; i <= 4; i++) {
+      const yv = y0 + (y1 - y0) * i / 4, yy = Y(yv);
+      g.beginPath(); g.moveTo(L, yy); g.lineTo(W - R, yy); g.stroke();
+      g.fillText(Math.round(yv), 2, yy + 4);
+    }
+    if (opt.time) {
+      const span = x1 - x0;
+      for (let i = 0; i <= 3; i++) {
+        const t = new Date(x0 + span * i / 3);
+        const p2 = (n) => String(n).padStart(2, '0');
+        const lab = span > 36 * 3600e3 ? `${t.getMonth()+1}/${t.getDate()} ${t.getHours()}時`
+                  : span < 15 * 60e3 ? `${t.getHours()}:${p2(t.getMinutes())}:${p2(t.getSeconds())}`
+                  : `${t.getHours()}:${p2(t.getMinutes())}`;
+        const xx = X(t.getTime());
+        g.fillText(lab, Math.min(Math.max(xx - 18, L - 10), W - 60), H - 6);
+      }
+    }
+    const gap = opt.gapMs ?? (opt.time ? 20 * 60e3 : Infinity);
+    for (const s of series) {
+      g.strokeStyle = s.color; g.fillStyle = s.color; g.lineWidth = 1.6;
+      g.beginPath(); let prev = null;
+      for (const p of s.pts) {
+        const xx = X(p[0]), yy = Y(p[1]);
+        if (prev && p[0] - prev[0] <= gap) g.lineTo(xx, yy); else g.moveTo(xx, yy);
+        prev = p;
+      }
+      g.stroke();
+      if (opt.dots && s.pts.length < 800) for (const p of s.pts) { g.beginPath(); g.arc(X(p[0]), Y(p[1]), 1.8, 0, 7); g.fill(); }
+    }
+  }
+
+  // ---------------- リアルタイム ----------------
+  const rt = {running:false, list:[], last:null};
+  const raw = {running:false, pts:[], t0:0, n:0};
+  function updateRtButtons() {
+    const c = connected();
+    $('btnRtStart').disabled = !c || rt.running; $('btnRtStop').disabled = !c || !rt.running;
+    $('btnRawStart').disabled = !c || raw.running; $('btnRawStop').disabled = !c || !raw.running;
+  }
+  $('btnRtStart').onclick = async () => { rt.list = []; $('rN').textContent = 0; rt.running = true; updateRtButtons(); await send(BPI.cmd.enterRt(), 'リアルタイム開始'); };
+  $('btnRtStop').onclick = async () => { rt.running = false; updateRtButtons(); await send(BPI.cmd.exitRt(), 'リアルタイム停止'); };
+  function onRt(p) {
+    rt.last = p; rt.list.push(Object.assign({t: Date.now()}, p)); if (rt.list.length > 120) rt.list.shift();
+    if (!rt.running) { rt.running = true; updateRtButtons(); }
+    const sbp = BPI.calcSbp(p.bpn, BPI.calcVb(p.max, p.min), p.hr, settings);
+    $('rSbp').textContent = p.bpn ? sbp : '–'; $('rHr').textContent = p.hr || '–'; $('rBpn').textContent = p.bpn;
+    $('rVb').textContent = BPI.calcVb(p.max, p.min); $('rEst').textContent = p.est; $('rN').textContent = rt.list.length;
+    drawRt(); drawPulse();
+  }
+  function drawRt() {
+    drawChart($('chRt'), [
+      {color: css('--s1'), pts: rt.list.filter(r => r.bpn > 0).map(r => [r.t, BPI.calcSbp(r.bpn, BPI.calcVb(r.max, r.min), r.hr, settings)])},
+      {color: css('--s2'), pts: rt.list.filter(r => r.hr > 0).map(r => [r.t, r.hr])},
+    ], {time: true, dots: true, gapMs: Infinity});
+  }
+  function drawPulse() {
+    const p = rt.last;
+    if (!p) { drawChart($('chPulse'), [], {}); return; }
+    // 谷 → 山1 → 山2 → 谷 を滑らかに結ぶ模式図
+    const t1 = Math.max(1, p.tmax1), t2 = Math.max(t1 + 1, p.tmax2), tEnd = Math.max(t2 * 1.8, t2 + 10);
+    const key = [[0, p.min], [t1, p.max], [(t1 + t2) / 2, (p.max2 + p.min) / 2 + (p.max - p.min) * 0.15], [t2, p.max2], [tEnd, p.min]];
+    const pts = [];
+    for (let i = 0; i < key.length - 1; i++) {
+      const [xa, ya] = key[i], [xb, yb] = key[i + 1];
+      for (let k = 0; k < 20; k++) { const u = k / 20, s = (1 - Math.cos(Math.PI * u)) / 2; pts.push([xa + (xb - xa) * u, ya + (yb - ya) * s]); }
+    }
+    pts.push(key[key.length - 1]);
+    drawChart($('chPulse'), [{color: css('--s1'), pts}], {});
+  }
+  $('btnRawStart').onclick = async () => { raw.pts = []; raw.n = 0; raw.t0 = Date.now(); raw.running = true; updateRtButtons(); await send(BPI.cmd.rawStart(), '生波形 開始'); };
+  $('btnRawStop').onclick = async () => { raw.running = false; updateRtButtons(); await send(BPI.cmd.rawStop(), '生波形 停止'); };
+  let rawDrawPending = false;
+  function onRaw(p) {
+    raw.n++; raw.pts.push([raw.n, p.v]); if (raw.pts.length > 400) raw.pts.shift();   // 横軸はサンプル番号
+    const sec = (Date.now() - raw.t0) / 1000; if (sec > 1) $('rawRate').textContent = `約 ${(raw.n / sec).toFixed(1)} 点/秒`;
+    if (!rawDrawPending) { rawDrawPending = true; requestAnimationFrame(() => { rawDrawPending = false; drawRaw(); }); }
+  }
+  function drawRaw() { drawChart($('chRaw'), [{color: css('--s1'), pts: raw.pts}], {gapMs: Infinity}); }
+
+  // ---------------- 設定 ----------------
+  function field(p, host) {
+    const l = document.createElement('label'); l.className = 'f';
+    l.innerHTML = `<span>${p.label}</span><input type="number" inputmode="decimal" step="any" id="f_${p.key}"><span class="st" id="st_${p.key}"></span>`;
+    host.appendChild(l);
+  }
+  BPI.DEV_PARAMS.forEach(p => field(p, $('devFields')));
+  BPI.APP_PARAMS.forEach(p => field(p, $('appFields')));
+  function renderSettings() {
+    for (const p of [...BPI.DEV_PARAMS, ...BPI.APP_PARAMS]) $('f_' + p.key).value = settings[p.key];
+    $('alphaNow').textContent = `今の設定では α = ${(BPI.alphaEff(settings) / 100).toFixed(2)}、α2 = ${(BPI.alpha2Eff(settings) / 100).toFixed(2)}。`;
+  }
+  function readFields(list) {
+    for (const p of list) { const v = parseFloat($('f_' + p.key).value); if (Number.isFinite(v)) settings[p.key] = v; }
+    save(LS_SET, settings);
+  }
+  renderSettings();
+  $('btnSaveDev').onclick = () => { readFields(BPI.DEV_PARAMS); renderSettings(); toast('アプリに保存しました（本体には送っていません）'); };
+  $('btnSaveApp').onclick = () => { readFields(BPI.APP_PARAMS); renderSettings(); toast('保存しました'); renderData(); };
+
+  const ackWait = {};
+  function onAck(p) {
+    const w = ackWait[p.code]; if (w) { delete ackWait[p.code]; w(p.result === 0); }
+  }
+  function waitAck(code, ms = 2000) {
+    return new Promise(res => { ackWait[code] = res; setTimeout(() => { if (ackWait[code]) { delete ackWait[code]; res(null); } }, ms); });
+  }
+  $('btnSend').onclick = async () => {
+    readFields(BPI.DEV_PARAMS);
+    for (const p of BPI.DEV_PARAMS) $('st_' + p.key).textContent = '';
+    $('btnSend').disabled = true;
+    let ng = 0;
+    const items = [];
+    for (const p of BPI.DEV_PARAMS) {
+      if (p.key === 'ledPwm') continue;                         // LED 電流と PWM は 1 つの命令（0xA4）
+      if (p.key === 'ledDc') items.push({keys: ['ledDc', 'ledPwm'], code: 0xA4, bytes: BPI.cmd.setLed(settings.ledPwm, settings.ledDc), label: 'LED電流/PWM'});
+      else items.push({keys: [p.key], code: p.code, bytes: BPI.cmd.setU16(p.code, Math.round(settings[p.key])), label: p.label});
+    }
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      $('sendStatus').textContent = `送信中… ${i + 1} / ${items.length}（${it.label}）`;
+      const wait = waitAck(it.code);
+      await send(it.bytes, it.label);
+      const r = await wait;
+      for (const k of it.keys) {
+        const st = $('st_' + k);
+        st.textContent = r === true ? '✓ 本体に設定' : r === false ? '× 本体が拒否' : '？ 応答なし';
+        st.className = 'st ' + (r === true ? 'ok' : 'ng');
+      }
+      if (r !== true) ng++;
+    }
+    $('sendStatus').textContent = ng ? `完了（${ng} 項目で確認が取れませんでした）` : 'すべての項目を本体に設定しました';
+    $('btnSend').disabled = !connected();
+  };
+
+  window.addEventListener('resize', () => { renderData(); drawRt(); drawPulse(); drawRaw(); });
+  renderData();
+})();
+</script>
+</body>
+</html>
