@@ -35,6 +35,11 @@
   button:disabled{opacity:.45;cursor:default}
   .muted{color:var(--sub);font-size:13px}
   .hint{font-size:13px;color:var(--sub);line-height:1.6;margin:6px 0 0}
+  /* 説明文はヘルプ（？）を押したときだけ表示 */
+  body:not(.help) .hint{display:none}
+  body.help .hint{background:#eef7f7;border-left:3px solid var(--accent);border-radius:6px;padding:6px 9px}
+  #btnHelp{flex:none;min-height:30px;width:30px;padding:0;border-radius:50%;border:1.5px solid rgba(255,255,255,.75);background:transparent;color:#fff;font-weight:700;font-size:15px;line-height:1}
+  #btnHelp[aria-pressed=true]{background:#fff;color:var(--accent);border-color:#fff}
   .warnbox{background:#fff7e6;border:1px solid #f0d199;color:#6b4a00;border-radius:9px;padding:9px 11px;font-size:13px;line-height:1.6}
   nav{position:fixed;left:0;right:0;bottom:0;z-index:6;background:#fff;border-top:1px solid var(--line);
     display:flex;padding-bottom:env(safe-area-inset-bottom)}
@@ -91,6 +96,7 @@
 <body>
 <header>
   <h1>BPIモニタ</h1>
+  <button id="btnHelp" type="button" aria-pressed="false" title="説明を表示" aria-label="ヘルプ（説明の表示・非表示）">?</button>
   <span id="connState">未接続</span>
 </header>
 
@@ -151,7 +157,8 @@
       <input type="file" id="fileImport" accept=".csv,text/csv" hidden>
     </div>
     <div class="progress"><div id="dlBar"></div></div>
-    <div id="dlStatus" class="muted">取得するときは本体を BLE モードで接続してください。取得の開始時に本体の時刻をスマホの時刻に合わせます。</div>
+    <div id="dlStatus" class="muted"></div>
+    <p class="hint">取得するときは本体を BLE モードで接続してください。取得の開始時に本体の時刻をスマホの時刻に合わせます。</p>
   </div>
 
   <div class="card">
@@ -159,7 +166,8 @@
     <div class="row">
       <button class="danger" id="btnEraseDevice" disabled>本体のデータを一括削除</button>
     </div>
-    <div id="eraseStatus" class="muted">本体に保存されている記録をすべて削除します。元に戻せないので、先に「データを取得」してから使ってください。</div>
+    <div id="eraseStatus" class="muted"></div>
+    <p class="hint">本体に保存されている記録をすべて削除します。元に戻せないので、先に「データを取得」してから使ってください。</p>
   </div>
 
   <div class="card">
@@ -556,6 +564,15 @@ if (typeof document !== 'undefined') (function app() {
   function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { toast('端末への保存に失敗しました（容量不足の可能性）'); } }
   function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 2600); }
   function log(msg) { const el = $('log'); const ts = new Date().toTimeString().slice(0, 8); el.textContent += `${ts} ${msg}\n`; if (el.textContent.length > 20000) el.textContent = el.textContent.slice(-15000); el.scrollTop = el.scrollHeight; }
+
+  // ---------------- ヘルプ（説明文の表示・非表示。前回の状態を覚える） ----------------
+  function setHelp(on) {
+    document.body.classList.toggle('help', on);
+    $('btnHelp').setAttribute('aria-pressed', String(on));
+    $('btnHelp').title = on ? '説明を隠す' : '説明を表示';
+  }
+  setHelp(!!load('bpi_help_v1', false));
+  $('btnHelp').onclick = () => { const on = !document.body.classList.contains('help'); setHelp(on); save('bpi_help_v1', on); toast(on ? '説明を表示しています' : '説明を隠しました'); };
 
   // ---------------- タブ ----------------
   document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
