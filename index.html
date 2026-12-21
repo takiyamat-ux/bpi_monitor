@@ -73,6 +73,15 @@
   #toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 72px);transform:translateX(-50%);
     background:#1d2626;color:#fff;padding:9px 14px;border-radius:9px;font-size:13px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:9;max-width:90vw}
   #toast.show{opacity:.95}
+  /* 推定血圧と脈拍のグラフ（BPI 睡眠分析アプリと同じデザイン） */
+  .phead{display:flex;align-items:center;gap:10px;margin:4px 0 4px}.phead h3{margin:0;font-size:14px;white-space:nowrap;flex:none}
+  .leg{display:flex;flex-wrap:nowrap;align-items:center;gap:8px;min-width:0;flex:1 1 auto;overflow-x:auto;scrollbar-width:none}.leg::-webkit-scrollbar{display:none}
+  .leg button{flex:none;display:inline-flex;align-items:center;gap:4px;border:0;background:none;padding:2px 1px;min-height:0;font-size:12px;color:var(--ink);white-space:nowrap;cursor:pointer;border-radius:0}
+  .leg button.off{opacity:.35}
+  .leg i{display:inline-block;flex:none;width:9px;height:9px;border-radius:50%;background:var(--c)}
+  .leg i.line{width:14px;height:3px;border-radius:2px}.leg i.sq{border-radius:2px}
+  .plot{width:100%;height:360px}.plot.rt{height:260px}
+  @media (max-width:600px){.plot{height:300px}.plot.rt{height:230px}.leg{gap:5px}.leg button{font-size:10.5px;gap:2px}.leg i{width:7px;height:7px}.leg i.line{width:10px}}
 </style>
 </head>
 <body>
@@ -139,10 +148,14 @@
     </div>
     <div class="progress"><div id="dlBar"></div></div>
     <div id="dlStatus" class="muted">取得するときは本体を BLE モードで接続してください。取得の開始時に本体の時刻をスマホの時刻に合わせます。</div>
-    <div class="chk" style="margin-top:8px">
-      <input type="checkbox" id="chkErase">
-      <label for="chkErase">受信データの検証（MD5）が一致したら、本体の記録を消去する（既存アプリと同じ動作）。オフのままだと、毎回すべての記録が送られてきます。</label>
+  </div>
+
+  <div class="card">
+    <h2>本体のデータを削除</h2>
+    <div class="row">
+      <button class="danger" id="btnEraseDevice" disabled>本体のデータを一括削除</button>
     </div>
+    <div id="eraseStatus" class="muted">本体に保存されている記録をすべて削除します。元に戻せないので、先に「データを取得」してから使ってください。</div>
   </div>
 
   <div class="card">
@@ -158,10 +171,14 @@
       <div class="kpi"><div class="v" id="kHrAvg">–</div><div class="l">HR 平均</div></div>
       <div class="kpi"><div class="v" id="kOkRate">–</div><div class="l">測定成功率 %</div></div>
     </div>
-    <div class="legend"><span><i style="background:var(--s1)"></i>SBP</span><span><i style="background:var(--s2)"></i>HR</span></div>
-    <div class="chartwrap"><canvas id="chHist" height="220"></canvas></div>
-    <div class="legend" style="margin-top:10px"><span><i style="background:var(--s3)"></i>体動（Taido）</span><span><i style="background:var(--s4)"></i>VB</span></div>
-    <div class="chartwrap"><canvas id="chHist2" height="140"></canvas></div>
+    <div class="phead"><h3>推定血圧と脈拍</h3><span class="leg" id="legHist"></span></div>
+    <div class="plot" id="pHist"></div>
+    <div id="histFallback" hidden>
+      <div class="legend"><span><i style="background:var(--s1)"></i>SBP</span><span><i style="background:var(--s2)"></i>HR</span></div>
+      <div class="chartwrap"><canvas id="chHist" height="220"></canvas></div>
+      <div class="legend" style="margin-top:10px"><span><i style="background:var(--s3)"></i>体動（Taido）</span><span><i style="background:var(--s4)"></i>VB</span></div>
+      <div class="chartwrap"><canvas id="chHist2" height="140"></canvas></div>
+    </div>
   </div>
 
   <div class="card">
@@ -203,8 +220,12 @@
     <p class="hint">谷（min）→ 1 つ目の山（max、tmax1）→ 2 つ目の山（max2、tmax2）を結んだ模式図です。生の波形は下の「生波形」で見られます。</p>
   </div>
   <div class="card">
-    <div class="legend"><span><i style="background:var(--s1)"></i>SBP</span><span><i style="background:var(--s2)"></i>HR</span></div>
-    <div class="chartwrap"><canvas id="chRt" height="190"></canvas></div>
+    <div class="phead"><h3>推定血圧と脈拍（リアルタイム）</h3><span class="leg" id="legRt"></span></div>
+    <div class="plot rt" id="pRt"></div>
+    <div id="rtFallback" hidden>
+      <div class="legend"><span><i style="background:var(--s1)"></i>SBP</span><span><i style="background:var(--s2)"></i>HR</span></div>
+      <div class="chartwrap"><canvas id="chRt" height="190"></canvas></div>
+    </div>
   </div>
   <div class="card">
     <h2>生波形（デバッグ機能）</h2>
@@ -252,6 +273,7 @@
 </nav>
 <div id="toast"></div>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/plotly.js/2.35.2/plotly.min.js" onerror="window.__plotlyFailed=true"></script>
 <script>
 // ===================================================================
 // CORE-BEGIN  （BLE に依存しない処理。テストでも使う）
@@ -292,7 +314,6 @@ const BPI = (() => {
   // ---- コマンド
   const cmd = {
     enterDataSend: (d) => withCrc([0x01, ...dateBytes(d)]),
-    ackDataSend:   ()  => withCrc([0x03]),            // 本体の記録を消去する
     enterRt:       ()  => withCrc([0x51]),
     exitRt:        ()  => withCrc([0x5F]),
     setU16:  (code, v) => withCrc([code, (v >> 8) & 0xFF, v & 0xFF]),
@@ -301,6 +322,7 @@ const BPI = (() => {
     rawStart:      ()  => withCrc([0xC2, 0x00]),
     rawStop:       ()  => withCrc([0xC2, 0xFF]),
     flashCount:    ()  => withCrc([0xC6, 0x01]),
+    flashErase:    ()  => withCrc([0xC6, 0xFF]),      // 本体の記録をすべて削除する
     battery:       ()  => withCrc([0xCA, 0x00]),
     setTime:       (d) => withCrc([0xCB, 0x00, ...dateBytes(d)]),
   };
@@ -404,6 +426,7 @@ const BPI = (() => {
       return {type:'health', ok, date:Array.from(b.subarray(2, 8))};
     }
     if (t === 0xC2 && b[1] === 0x00 && b.length === 5) return {type:'raw', ok, v:be16(b,2)};
+    if (t === 0xC6 && b[1] === 0xFF && b.length <= 4) return {type:'eraseAck', ok:true};
     if (t === 0xC6 && b.length === 5) return {type: b[1] === 0x01 ? 'count' : 'usage', ok, v:be16(b,2)};
     if (t === 0xCA && b.length === 3) return {type:'battery', ok, v:b[1]};
     if (t >= 0xA0 && t <= 0xAF && b.length === 3) return {type:'ack', ok, code:t, result:b[1]};
@@ -648,7 +671,7 @@ if (typeof document !== 'undefined') (function app() {
   }
   function setConn(text, on) {
     const el = $('connState'); el.textContent = text; el.classList.toggle('on', on);
-    ['btnDisconnect','btnBat','btnCount','btnHealth','btnTime','btnDownload','btnSend'].forEach(id => $(id).disabled = !on);
+    ['btnDisconnect','btnBat','btnCount','btnHealth','btnTime','btnDownload','btnSend','btnEraseDevice'].forEach(id => $(id).disabled = !on);
     updateRtButtons();
   }
   function connected() { return !!chWrite; }
@@ -667,6 +690,7 @@ if (typeof document !== 'undefined') (function app() {
       case 'count': $('kCount').textContent = p.v; break;
       case 'health': { const d = p.date; $('kTime').textContent = `${d[0] + 1900}/${d[1]}/${d[2]} ${d[3]}:${String(d[4]).padStart(2,'0')}`; break; }
       case 'ack': onAck(p); break;
+      case 'eraseAck': onEraseAck(); break;
     }
   }
 
@@ -715,10 +739,6 @@ if (typeof document !== 'undefined') (function app() {
     const match = mine === p.md5 && dl.crcNg === 0;
     log(`MD5 本体=${p.md5} アプリ=${mine} ${match ? '一致' : '不一致'}`);
     let msg = match ? `${dl.list.length} 件を受信しました（検証OK）` : `${dl.list.length} 件を受信しましたが、検証値が一致しません（取りこぼしの可能性）`;
-    if (match && $('chkErase').checked && dl.list.length > 0) {
-      await send(BPI.cmd.ackDataSend(), '受信完了（本体の記録を消去）');
-      msg += '。本体の記録を消去しました';
-    }
     finishDownload(msg, true);
   }
   function finishDownload(msg, done) {
@@ -775,6 +795,36 @@ if (typeof document !== 'undefined') (function app() {
     e.target.value = '';
     renderData();
   };
+  // ---- 本体のデータを一括削除（C6 FF）
+  const erase = {waiting: false, timer: null};
+  $('btnEraseDevice').onclick = async () => {
+    if (!connected() || erase.waiting) return;
+    if (dl.active) { toast('データの取得中は削除できません'); return; }
+    const cnt = $('kCount').textContent;
+    const cntText = /^\d+$/.test(cnt) ? `（${cnt} 件）` : '';
+    if (!confirm(`本体に保存されている記録${cntText}をすべて削除します。\n削除した記録は元に戻せません。まだ取得していない記録も失われます。\n\n本当に削除しますか？`)) return;
+    erase.waiting = true;
+    $('btnEraseDevice').disabled = true;
+    $('eraseStatus').textContent = '削除しています…';
+    await send(BPI.cmd.flashErase(), '本体のデータを一括削除');
+    erase.timer = setTimeout(() => {
+      if (!erase.waiting) return;
+      erase.waiting = false;
+      $('btnEraseDevice').disabled = !connected();
+      $('eraseStatus').textContent = '本体から応答がありませんでした。「記録件数」で削除できたか確かめてください。';
+      if (connected()) send(BPI.cmd.flashCount(), '記録件数');
+    }, 5000);
+  };
+  function onEraseAck() {
+    if (!erase.waiting) return;
+    erase.waiting = false; clearTimeout(erase.timer);
+    $('btnEraseDevice').disabled = !connected();
+    $('eraseStatus').textContent = '本体のデータを削除しました（' + new Date().toLocaleTimeString() + '）。';
+    toast('本体のデータを削除しました');
+    // 削除が終わるのを少し待ってから件数を読み直す
+    setTimeout(() => { if (connected()) send(BPI.cmd.flashCount(), '記録件数'); }, 1000);
+  }
+
   $('btnClearLocal').onclick = () => {
     if (!records.length) return;
     if (!confirm(`アプリ内の記録 ${records.length} 件を消去します。本体の記録は消えません。よろしいですか？`)) return;
@@ -804,14 +854,20 @@ if (typeof document !== 'undefined') (function app() {
     $('kSbpAvg').textContent = avg(ok.map(sbpOf));
     $('kHrAvg').textContent = avg(v.filter(r => r.hr > 0).map(r => r.hr));
     $('kOkRate').textContent = v.length ? Math.round(ok.length / v.length * 100) : '–';
-    drawChart($('chHist'), [
-      {color: css('--s1'), pts: ok.map(r => [r.date.getTime(), sbpOf(r)])},
-      {color: css('--s2'), pts: v.filter(r => r.hr > 0).map(r => [r.date.getTime(), r.hr])},
-    ], {time: true, dots: true});
-    drawChart($('chHist2'), [
-      {color: css('--s3'), pts: v.map(r => [r.date.getTime(), r.motion])},
-      {color: css('--s4'), pts: v.map(r => [r.date.getTime(), vbOf(r)])},
-    ], {time: true});
+    if (hasPlotly()) {
+      $('histFallback').hidden = true; $('pHist').hidden = false;
+      plotBP('pHist', 'legHist', v.map(r => ({t: r.date.getTime(), sbp: r.bpn > 0 ? sbpOf(r) : null, hr: r.hr, motion: r.motion, vb: vbOf(r)})), {avg: true});
+    } else {
+      $('histFallback').hidden = false; $('pHist').hidden = true;
+      drawChart($('chHist'), [
+        {color: css('--s1'), pts: ok.map(r => [r.date.getTime(), sbpOf(r)])},
+        {color: css('--s2'), pts: v.filter(r => r.hr > 0).map(r => [r.date.getTime(), r.hr])},
+      ], {time: true, dots: true});
+      drawChart($('chHist2'), [
+        {color: css('--s3'), pts: v.map(r => [r.date.getTime(), r.motion])},
+        {color: css('--s4'), pts: v.map(r => [r.date.getTime(), vbOf(r)])},
+      ], {time: true});
+    }
     const rows = v.slice().reverse().slice(0, 500).map(r => {
       const z = r.bpn > 0 ? '' : ' class="zero"';
       return `<tr><td>${BPI.fmtTime(r.date).slice(5)}</td><td${z}>${r.bpn}</td><td${z}>${sbpOf(r)}</td><td>${r.hr}</td><td>${vbOf(r)}</td><td>${r.motion}</td><td>${r.noise}</td><td>${r.max}</td><td>${r.max2}</td><td>${r.min}</td></tr>`;
@@ -819,6 +875,72 @@ if (typeof document !== 'undefined') (function app() {
     $('tbody').innerHTML = rows + (v.length > 500 ? `<tr><td colspan="10" class="muted">（表示は新しい 500 件まで。CSV にはすべて入ります）</td></tr>` : '');
   }
   function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+
+  // ---------------- 推定血圧と脈拍のグラフ（Plotly。BPI 睡眠分析アプリと同じ色・形） ----------------
+  // 体動＝水色の縦棒、VB＝ピンクの線（5 点の移動平均）、SBP＝赤い点＋薄い赤の太線（7 点の移動平均）、脈拍＝緑の点
+  // 縦軸は「血圧／脈拍」0〜165（20 ごと）、横軸は「時刻」
+  function hasPlotly() { return typeof Plotly !== 'undefined'; }
+  const p2_ = (n) => String(n).padStart(2, '0');
+  const isoL = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${p2_(d.getMonth()+1)}-${p2_(d.getDate())} ${p2_(d.getHours())}:${p2_(d.getMinutes())}:${p2_(d.getSeconds())}`; };
+  function movAvg(xs, ys, n) {
+    const vx = [], vy = []; xs.forEach((x, i) => { if (ys[i] != null) { vx.push(x); vy.push(ys[i]); } });
+    const ox = [], oy = []; for (let i = n - 1; i < vy.length; i++) { let s = 0; for (let j = i - n + 1; j <= i; j++) s += vy[j]; ox.push(vx[i]); oy.push(s / n); }
+    return [ox, oy];
+  }
+  const LEG_OFF = {};   // 凡例で消した系列（グラフごと）。描き直しても保つ
+  const isTouch = () => ('ontouchstart' in window || navigator.maxTouchPoints > 0);
+  function plotBP(id, legId, pts, opt) {
+    const el = $(id); if (!el || el.offsetParent === null) return;   // 見えていないタブでは描かない（タブを開いたときに描く）
+    const x = pts.map(p => isoL(p.t));
+    const sbp = pts.map(p => (p.sbp > 0 ? p.sbp : null)), hr = pts.map(p => (p.hr > 0 ? p.hr : null)), vb = pts.map(p => (p.vb > 0 ? p.vb : null));
+    const bx = [], by = []; pts.forEach((p, i) => { if (p.motion) { bx.push(x[i], x[i], null); by.push(0, p.motion, null); } });
+    const [mx, my] = movAvg(x, sbp, 7), [vx, vy] = movAvg(x, vb, 5);
+    const data = [
+      {name: 'VB', x: vx, y: vy, mode: 'lines', line: {color: '#ffc0e0', width: 2}, hovertemplate: 'VB %{y:.0f}<extra></extra>'},
+      ...(bx.length ? [{name: '体動', x: bx, y: by, mode: 'lines', line: {color: '#9bdcf5', width: 2}, hoverinfo: 'skip'}] : []),
+      ...(opt.avg ? [{name: 'SBP（移動平均）', legendgroup: 'sbp', showlegend: false, x: mx, y: my, mode: 'lines', line: {color: 'rgba(255,120,120,.7)', width: 4}, hoverinfo: 'skip'}] : []),
+      {name: 'SBP', legendgroup: 'sbp', x, y: sbp, mode: 'markers', marker: {color: '#e00000', size: 5}, hovertemplate: 'SBP %{y:.0f}<extra></extra>'},
+      {name: '脈拍', x, y: hr, mode: 'markers', marker: {color: '#00a03c', size: 4}, hovertemplate: '脈拍 %{y:.0f}<extra></extra>'},
+    ];
+    const mem = LEG_OFF[id] || {}; data.forEach(t => { if (mem[t.name] !== undefined) t.visible = mem[t.name] ? 'legendonly' : true; });
+    const span = pts.length > 1 ? pts[pts.length - 1].t - pts[0].t : 0;
+    const narrow = innerWidth <= 600, gc = '#e4e5ec';
+    const yMax = Math.max(165, ...sbp.filter(v => v != null).map(v => v + 10));
+    const L = {
+      paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)',
+      font: {family: 'Noto Sans JP, Hiragino Sans, sans-serif', size: narrow ? 10 : 12, color: '#1a1f36'},
+      margin: narrow ? {l: 30, r: 10, t: 6, b: 22} : {l: 56, r: 20, t: 6, b: 44},
+      showlegend: false, hovermode: 'x unified', dragmode: isTouch() ? false : 'zoom',
+      xaxis: {type: 'date', gridcolor: gc, tickformat: span > 36 * 3600e3 ? '%m/%d %H:%M' : opt.sec && span < 15 * 60e3 ? '%H:%M:%S' : '%H:%M',
+        title: narrow ? undefined : {text: '時刻', standoff: 4}, tickfont: {size: narrow ? 10 : 12}, hoverformat: '%m/%d %H:%M:%S'},
+      yaxis: {range: [0, yMax], dtick: 20, gridcolor: gc, zeroline: false, fixedrange: isTouch(),
+        title: narrow ? undefined : {text: '血圧／脈拍', standoff: 4}, tickfont: {size: narrow ? 10 : 12}},
+      annotations: pts.length ? [] : [{text: 'データなし', xref: 'paper', yref: 'paper', x: 0.5, y: 0.5, showarrow: false, font: {size: 13, color: '#8a9696'}}],
+    };
+    Plotly.react(el, data, L, {responsive: true, displaylogo: false, displayModeBar: false, doubleClick: 'reset'});
+    legendInto(el, $(legId), ['SBP', '脈拍', '体動', 'VB']);
+  }
+  // グラフ名の行の凡例（押すとその系列の表示・非表示）
+  function legendInto(el, lg, order) {
+    if (!el || !lg || !el.data) return;
+    const items = [];
+    el.data.forEach((t, i) => {
+      if (t.showlegend === false || !t.name) return;
+      const c = (t.marker && t.marker.color) || (t.line && t.line.color) || '#888';
+      const sym = t.mode && t.mode.includes('lines') ? (t.name === '体動' ? 'sq' : 'line') : 'dot';
+      items.push({i, name: t.name, c, sym, grp: t.legendgroup});
+    });
+    items.sort((a, b) => (order.indexOf(a.name) + 1 || 99) - (order.indexOf(b.name) + 1 || 99));
+    const off = (t) => t.visible === false || t.visible === 'legendonly';
+    lg.innerHTML = items.map(it => `<button type="button" data-i="${it.i}"${it.grp ? ` data-g="${it.grp}"` : ''} class="${off(el.data[it.i]) ? 'off' : ''}"><i class="${it.sym}" style="--c:${it.c}"></i>${it.name}</button>`).join('');
+    lg.onclick = (e) => {
+      const b = e.target.closest('button[data-i]'); if (!b) return;
+      const hide = !b.classList.contains('off'), idx = [];
+      el.data.forEach((t, i) => { if (String(i) === b.dataset.i || (b.dataset.g && t.legendgroup === b.dataset.g)) idx.push(i); });
+      const mem = LEG_OFF[el.id] || (LEG_OFF[el.id] = {}); idx.forEach(i => { if (el.data[i].name) mem[el.data[i].name] = hide; });
+      Plotly.restyle(el, {visible: hide ? 'legendonly' : true}, idx); b.classList.toggle('off', hide);
+    };
+  }
 
   // ---------------- グラフ（canvas） ----------------
   function drawChart(cv, series, opt = {}) {
@@ -888,6 +1010,12 @@ if (typeof document !== 'undefined') (function app() {
     drawRt(); drawPulse();
   }
   function drawRt() {
+    if (hasPlotly()) {
+      $('rtFallback').hidden = true; $('pRt').hidden = false;
+      plotBP('pRt', 'legRt', rt.list.map(r => { const vb = BPI.calcVb(r.max, r.min); return {t: r.t, sbp: r.bpn > 0 ? BPI.calcSbp(r.bpn, vb, r.hr, settings) : null, hr: r.hr, motion: null, vb}; }), {avg: false, sec: true});
+      return;
+    }
+    $('rtFallback').hidden = false; $('pRt').hidden = true;
     drawChart($('chRt'), [
       {color: css('--s1'), pts: rt.list.filter(r => r.bpn > 0).map(r => [r.t, BPI.calcSbp(r.bpn, BPI.calcVb(r.max, r.min), r.hr, settings)])},
       {color: css('--s2'), pts: rt.list.filter(r => r.hr > 0).map(r => [r.t, r.hr])},
@@ -973,6 +1101,7 @@ if (typeof document !== 'undefined') (function app() {
   };
 
   window.addEventListener('resize', () => { renderData(); drawRt(); drawPulse(); drawRaw(); });
+  window.addEventListener('load', () => { renderData(); drawRt(); });
   renderData();
 })();
 </script>
