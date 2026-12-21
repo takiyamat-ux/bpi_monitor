@@ -563,20 +563,55 @@ if (typeof document !== 'undefined') (function app() {
   function withTimeout(promise, ms, label) {
     return Promise.race([promise, new Promise((_, rej) => setTimeout(() => rej(new Error(label + 'がタイムアウト（' + ms / 1000 + '秒）')), ms))]);
   }
+  const shortUuid = (u) => u.toLowerCase().slice(0, 8);
+  function propsText(c) {
+    const p = c.properties || {}, a = [];
+    if (p.read) a.push('R'); if (p.write) a.push('W'); if (p.writeWithoutResponse) a.push('w');
+    if (p.notify) a.push('N'); if (p.indicate) a.push('I');
+    return a.join('');
+  }
+  async function openGatt(attempt) {
+    log('① GATT 接続…' + (attempt > 1 ? '（' + attempt + '回目）' : ''));
+    const server = await withTimeout(dev.gatt.connect(), 15000, 'GATT 接続');
+    log('② サービス取得…');
+    const svc = await withTimeout(server.getPrimaryService(BPI.SVC_UUID), 10000, 'サービス取得');
+    // 特性は 1 つずつ探すと Bluefy で 2 つ目が返らないことがあるため、まず一覧で取る
+    log('③ 特性一覧の取得…');
+    let list = null;
+    try {
+      list = await withTimeout(svc.getCharacteristics(), 10000, '特性一覧の取得');
+      log('③ 特性 ' + list.length + ' 個: ' + list.map(c => shortUuid(c.uuid) + '[' + propsText(c) + ']').join(' '));
+    } catch (e) {
+      log('③ 特性一覧の取得に失敗（' + e.message + '）。1 つずつ探します');
+    }
+    const pick = (uuid) => list && list.find(c => c.uuid.toLowerCase() === uuid.toLowerCase());
+    chWrite = pick(BPI.WRITE_UUID) || await withTimeout(svc.getCharacteristic(BPI.WRITE_UUID), 10000, '書き込み特性の取得');
+    log('③-1 書き込み特性 OK');
+    chNotify = pick(BPI.NOTIFY_UUID) || await withTimeout(svc.getCharacteristic(BPI.NOTIFY_UUID), 10000, '通知特性の取得');
+    log('③-2 通知特性 OK');
+  }
+  let connecting = false;
   async function connectWith(opts) {
+    connecting = true;
     log('機器を検索: ' + (opts.acceptAllDevices ? 'すべて表示' : '名前 B704PPG'));
     try {
       dev = await navigator.bluetooth.requestDevice(opts);
       log('選択: ' + (dev.name || '(名前なし)') + ' ' + dev.id);
       dev.addEventListener('gattserverdisconnected', onDisconnected);
       setConn('接続中…', false);
-      log('① GATT 接続…');
-      const server = await withTimeout(dev.gatt.connect(), 15000, 'GATT 接続');
-      log('② サービス取得…');
-      const svc = await withTimeout(server.getPrimaryService(BPI.SVC_UUID), 10000, 'サービス取得');
-      log('③ 特性取得…');
-      chWrite = await withTimeout(svc.getCharacteristic(BPI.WRITE_UUID), 10000, '書き込み特性の取得');
-      chNotify = await withTimeout(svc.getCharacteristic(BPI.NOTIFY_UUID), 10000, '通知特性の取得');
+      // ①〜③ は失敗したら一度切断してもう一度やり直す（iPhone では 2 回目で通ることがある）
+      for (let attempt = 1; ; attempt++) {
+        try {
+          await openGatt(attempt);
+          break;
+        } catch (e) {
+          log('  失敗（' + attempt + '回目）: ' + e.message);
+          try { if (dev.gatt.connected) dev.gatt.disconnect(); } catch (_) {}
+          if (attempt >= 2) throw e;
+          log('  1 秒後にやり直します');
+          await new Promise(r => setTimeout(r, 1000));
+        }
+      }
       chNotify.addEventListener('characteristicvaluechanged', onNotify);
       log('④ 通知開始…');
       try {
@@ -592,12 +627,18 @@ if (typeof document !== 'undefined') (function app() {
       send(BPI.cmd.battery(), '電池残量');
     } catch (e) {
       log('接続エラー: ' + e.name + ' / ' + e.message);
+      chWrite = chNotify = null;
+      try { if (dev && dev.gatt.connected) dev.gatt.disconnect(); } catch (_) {}
+      if (e.name !== 'NotFoundError') log('直らないときは iPhone の「設定」→「Bluetooth」で B704PPG の「このデバイスの登録を解除」をしてから、Bluefy を終了して開き直してください');
       if (e.name !== 'NotFoundError') toast('接続できませんでした: ' + e.message);
       setConn('未接続', false);
+    } finally {
+      connecting = false;
     }
   }
   $('btnDisconnect').onclick = () => { if (dev && dev.gatt.connected) dev.gatt.disconnect(); };
   function onDisconnected() {
+    if (connecting) { log('  （接続処理中の切断）'); return; }
     chWrite = chNotify = null; setConn('未接続', false); log('切断されました');
     if (dl.active) finishDownload('切断されたため取得を中断しました');
     rt.running = false; raw.running = false; updateRtButtons();
