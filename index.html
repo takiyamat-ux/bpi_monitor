@@ -544,9 +544,12 @@ if (typeof document !== 'undefined') (function app() {
     q = q.then(async () => {
       if (!chWrite) throw new Error('未接続です');
       log(`→ ${label || ''} ${BPI.hex(bytes)}`);
-      if (chWrite.writeValueWithResponse) await chWrite.writeValueWithResponse(bytes);
-      else await chWrite.writeValue(bytes);
-    }).catch(e => { log('送信エラー: ' + e.message); toast('送信できませんでした: ' + e.message); });
+      const w = chWrite.writeValueWithResponse ? chWrite.writeValueWithResponse(bytes) : chWrite.writeValue(bytes);
+      await withTimeout(w, 10000, '本体からの書き込み応答');
+    }).catch(e => {
+      const m = (e && e.message) || (e && e.name) || String(e);
+      log('送信エラー: ' + m); toast('送信できませんでした: ' + m);
+    });
     return q;
   }
 
