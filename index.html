@@ -238,7 +238,7 @@
       <button class="sec" id="btnRawStop" disabled>停止</button>
       <span class="muted" id="rawRate"></span>
     </div>
-    <p class="hint">本体のデバッグ機能（PPG の AD 値を BLE で送る）を使います。届く間隔は本体の処理によるため、細かい波形にならないことがあります。</p>
+    <p class="hint">本体のデバッグ機能（PPG の AD 値を BLE で送る）を使います。ファーム Ver4.12 以降は 100 点/秒で届き、直近の約 5 秒を表示します。Ver4.11 以前のファームは約 2 分に 1 点しか届きません。</p>
     <div class="chartwrap"><canvas id="chRaw" height="170"></canvas></div>
   </div>
 </section>
@@ -429,7 +429,11 @@ const BPI = (() => {
     if (t === 0xC1 && b[1] === 0x00 && b.length === 12) {
       return {type:'health', ok, date:Array.from(b.subarray(2, 8))};
     }
-    if (t === 0xC2 && b[1] === 0x00 && b.length === 5) return {type:'raw', ok, v:be16(b,2)};
+    // 生波形: Ver4.11 以前は C2 00 hi lo CRC（1 点）、Ver4.12 以降は C2 00 + 値 10 個（100Hz）+ CRC
+    if (t === 0xC2 && b[1] === 0x00 && b.length >= 5 && (b.length - 3) % 2 === 0) {
+      const vs = []; for (let i = 2; i < b.length - 1; i += 2) vs.push(be16(b, i));
+      return {type:'raw', ok, v:vs[0], vs};
+    }
     if (t === 0xC6 && b[1] === 0xFF && b.length <= 4) return {type:'eraseAck', ok:true};
     if (t === 0xC6 && b.length === 5) return {type: b[1] === 0x01 ? 'count' : 'usage', ok, v:be16(b,2)};
     if (t === 0xCA && b.length === 3) return {type:'battery', ok, v:b[1]};
@@ -1212,11 +1216,15 @@ if (typeof document !== 'undefined') (function app() {
     pts.push(key[key.length - 1]);
     drawChart($('chPulse'), [{color: css('--s1'), pts}], {});
   }
-  $('btnRawStart').onclick = async () => { raw.pts = []; raw.n = 0; raw.t0 = Date.now(); raw.running = true; updateRtButtons(); await send(BPI.cmd.rawStart(), '生波形 開始'); };
+  $('btnRawStart').onclick = async () => { raw.pts = []; raw.n = 0; raw.pk = 0; raw.t0 = Date.now(); raw.running = true; $('rawRate').textContent = '受信待ち…'; updateRtButtons(); await send(BPI.cmd.rawStart(), '生波形 開始'); };
   $('btnRawStop').onclick = async () => { raw.running = false; updateRtButtons(); await send(BPI.cmd.rawStop(), '生波形 停止'); };
   let rawDrawPending = false;
   function onRaw(p) {
-    raw.n++; raw.pts.push([raw.n, p.v]); if (raw.pts.length > 400) raw.pts.shift();   // 横軸はサンプル番号
+    const vs = p.vs || [p.v];
+    if (!raw.pk) log(`生波形を受信しました（1 回に ${vs.length} 点${vs.length > 1 ? '・ファーム Ver4.12 以降の形' : '・旧ファームの形（約 2 分に 1 点）'}）`);
+    raw.pk = (raw.pk || 0) + 1;
+    for (const v of vs) { raw.n++; raw.pts.push([raw.n, v]); }   // 横軸はサンプル番号
+    while (raw.pts.length > 500) raw.pts.shift();                 // 100Hz なら約 5 秒分
     const sec = (Date.now() - raw.t0) / 1000; if (sec > 1) $('rawRate').textContent = `約 ${(raw.n / sec).toFixed(1)} 点/秒`;
     if (!rawDrawPending) { rawDrawPending = true; requestAnimationFrame(() => { rawDrawPending = false; drawRaw(); }); }
   }
