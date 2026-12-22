@@ -19,5 +19,5 @@ Android Chrome のメニュー「ホーム画面に追加」で、アイコン�
 ## ファイル構成
 - `index.html` … アプリ本体（1 ファイル）
 - `manifest.webmanifest` … アプリ名・アイコンの設定
-- `favicon.ico`, `icons/` … アイコン
+- `favicon.ico`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`, `favicon-32.png` … アイコン（index.html と同じ場所に置く）
 - `.nojekyll` … GitHub Pages の加工を止めるための空ファイル
