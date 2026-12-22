@@ -53,6 +53,8 @@
   .kpi{background:var(--bg);border-radius:10px;padding:8px 6px;text-align:center}
   .kpi .v{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}
   .kpi .l{font-size:11px;color:var(--sub)}
+  .kpis.slim .kpi{padding:3px 6px;display:flex;align-items:baseline;justify-content:center;gap:6px}
+  .kpis.slim .kpi .v{font-size:18px}
   canvas{width:100%;display:block}
   .chartwrap{position:relative}
   .legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--sub);margin:4px 0 6px}
@@ -66,6 +68,16 @@
   .progress{height:8px;background:var(--line);border-radius:5px;overflow:hidden;margin:8px 0}
   .progress>div{height:100%;width:0;background:var(--accent);transition:width .2s}
   .grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px}
+  .subh{font-size:13px;margin:14px 0 6px;padding-left:8px;border-left:4px solid var(--accent);color:var(--ink)}
+  #devFields .subh:first-child{margin-top:4px}
+  .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 8px}
+  .grid3 .f > span:first-child{font-size:11px;line-height:1.25;min-height:2.5em;display:flex;align-items:flex-end}   /* 長い項目名は 2 行に。入力欄の高さはそろえる */
+  .grid3 input{min-width:0;width:100%}
+  .stepper{display:flex;align-items:stretch;gap:1px}
+  .stepper input{flex:1 1 auto;min-width:0;text-align:center;padding:7px 0;font-size:14px;-moz-appearance:textfield;appearance:textfield}
+  .stepper input::-webkit-inner-spin-button,.stepper input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+  .stp{flex:none;width:21px;min-height:0;padding:0;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--accent);font-size:12px;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+  .stp:active{background:var(--accent);color:#fff}
   label.f{display:flex;flex-direction:column;font-size:12px;color:var(--sub);gap:3px}
   label.f input{font:inherit;font-size:16px;padding:7px 8px;border:1px solid var(--line);border-radius:8px;width:100%;color:var(--ink)}
   label.f .st{font-size:11px;min-height:14px}
@@ -85,6 +97,7 @@
   .leg{display:flex;flex-wrap:nowrap;align-items:center;gap:8px;min-width:0;flex:1 1 auto;overflow-x:auto;scrollbar-width:none}.leg::-webkit-scrollbar{display:none}
   .leg button{flex:none;display:inline-flex;align-items:center;gap:4px;border:0;background:none;padding:2px 1px;min-height:0;font-size:12px;color:var(--ink);white-space:nowrap;cursor:pointer;border-radius:0}
   .leg button.off{opacity:.35}
+  #btnRtSmooth.act{background:var(--accent);color:#fff}
   .leg i{display:inline-block;flex:none;width:9px;height:9px;border-radius:50%;background:var(--c)}
   .leg i.line{width:14px;height:3px;border-radius:2px}.leg i.sq{border-radius:2px}
   .plot{width:100%;height:360px;-webkit-user-select:none;user-select:none}
@@ -119,7 +132,10 @@
     <div class="row">
       <button id="btnConnect">接続する</button>
       <button id="btnDisconnect" class="sec" disabled>切断</button>
+      <button id="btnReset" class="danger" disabled style="margin-left:auto">本体リセット</button>
     </div>
+    <div id="resetStatus" class="muted"></div>
+    <p class="hint">「本体リセット」は、ファームを書き換えた後などに使います。接続した状態で押すと、本体の記録をすべて削除し、「設定」画面の値を本体に書き込み、本体の時刻をスマホに合わせます。</p>
     <div class="row" style="margin-top:8px">
       <button id="btnConnectAll" class="sec">すべての機器を表示して接続（診断用）</button>
     </div>
@@ -152,36 +168,33 @@
 <!-- ============ データ ============ -->
 <section class="page" id="p-data">
   <div class="card">
-    <h2>本体から一括取得</h2>
-    <div class="row">
-      <button id="btnDownload" disabled>データを取得</button>
-      <button class="sec" id="btnExport">CSVで保存</button>
-      <label class="sec" style="display:inline-flex"><button class="sec" id="btnImport" type="button">CSVを読み込む</button></label>
+    <h2>本体のデータ取得と削除</h2>
+    <div class="row" style="flex-wrap:nowrap">
+      <button id="btnDownload" disabled style="flex:1 1 auto">データを取得</button>
+      <button class="sec" id="btnImport" type="button" style="flex:none">CSV読込</button>
+      <button class="sec" id="btnExport" style="flex:none">CSV保存</button>
       <input type="file" id="fileImport" accept=".csv,text/csv" hidden>
     </div>
     <div class="progress"><div id="dlBar"></div></div>
     <div id="dlStatus" class="muted"></div>
-    <p class="hint">取得するときは本体を BLE モードで接続してください。取得の開始時に本体の時刻をスマホの時刻に合わせます。</p>
-  </div>
-
-  <div class="card">
-    <h2>本体のデータを削除</h2>
-    <div class="row">
+    <p class="hint">取得するときは本体を BLE モードで接続してください。取得の開始時に本体の時刻をスマホの時刻に合わせます。「CSV読込」は以前に保存した CSV をアプリに読み込みます。「CSV保存」はアプリにある記録を CSV に保存します。</p>
+    <div class="row" style="margin-top:10px;justify-content:space-between">
       <button class="danger" id="btnEraseDevice" disabled>本体のデータを一括削除</button>
+      <button class="danger" id="btnClearLocal">アプリ内の記録を消去</button>
     </div>
     <div id="eraseStatus" class="muted"></div>
-    <p class="hint">本体に保存されている記録をすべて削除します。元に戻せないので、先に「データを取得」してから使ってください。</p>
+    <p class="hint">「本体のデータを一括削除」は本体に保存されている記録をすべて削除します。元に戻せないので、先に「データを取得」してから使ってください。「アプリ内の記録を消去」はアプリに読み込んだ記録だけを消します（本体の記録は消えません）。</p>
   </div>
 
   <div class="card">
     <div class="row" style="justify-content:space-between">
       <h2 style="margin:0">記録</h2>
       <div class="seg" id="rangeSeg">
-        <button data-h="6">6時間</button><button data-h="24" class="act">24時間</button><button data-h="168">7日</button><button data-h="0">全部</button>
+        <button data-h="24" class="act">24時間</button><button data-h="168">7日</button><button data-h="0">全部</button>
       </div>
     </div>
     <div id="dataSummary" class="muted" style="margin:8px 0"></div>
-    <div class="kpis" style="margin-bottom:8px">
+    <div class="kpis slim" style="margin-bottom:8px">
       <div class="kpi"><div class="v" id="kSbpAvg">–</div><div class="l">SBP 平均</div></div>
       <div class="kpi"><div class="v" id="kHrAvg">–</div><div class="l">HR 平均</div></div>
       <div class="kpi"><div class="v" id="kOkRate">–</div><div class="l">測定成功率 %</div></div>
@@ -197,10 +210,7 @@
   </div>
 
   <div class="card">
-    <div class="row" style="justify-content:space-between">
-      <h2 style="margin:0">一覧（新しい順）</h2>
-      <button class="danger" id="btnClearLocal">アプリ内の記録を消去</button>
-    </div>
+    <h2>一覧（新しい順）</h2>
     <p class="hint">BPN=0 の行は測定タイムアウト（外れ値）です。SBP・VB はアプリ側で計算しています（計算式は「設定」を参照）。</p>
     <div class="tablewrap">
       <table>
@@ -220,25 +230,23 @@
       <button class="sec" id="btnRtStop" disabled>停止</button>
     </div>
     <p class="hint">本体がリアルタイムモードに入り、1 回の解析ごと（数秒ごと）に結果が届きます。電池が 10% 未満になると本体側で停止します。</p>
-    <div class="kpis" style="margin-top:8px">
+    <div class="kpis" style="margin-top:8px;grid-template-columns:repeat(4,1fr)">
       <div class="kpi"><div class="v" id="rSbp">–</div><div class="l">SBP（計算）</div></div>
-      <div class="kpi"><div class="v" id="rHr">–</div><div class="l">HR</div></div>
       <div class="kpi"><div class="v" id="rBpn">–</div><div class="l">BPN</div></div>
-      <div class="kpi"><div class="v" id="rVb">–</div><div class="l">VB</div></div>
-      <div class="kpi"><div class="v" id="rEst">–</div><div class="l">EST</div></div>
+      <div class="kpi"><div class="v" id="rHr">–</div><div class="l">HR</div></div>
       <div class="kpi"><div class="v" id="rN">0</div><div class="l">受信数</div></div>
     </div>
   </div>
   <div class="card">
     <h2>脈波の形（最新の解析結果から描画）</h2>
-    <div class="chartwrap"><canvas id="chPulse" height="170"></canvas></div>
+    <div class="chartwrap" style="width:70%;margin:0 auto"><canvas id="chPulse" height="119"></canvas></div>
     <p class="hint">谷（min）→ 1 つ目の山（max、tmax1）→ 2 つ目の山（max2、tmax2）を結んだ模式図です。生の波形は下の「生波形」で見られます。</p>
   </div>
   <div class="card">
-    <div class="phead"><h3>推定血圧と脈拍（リアルタイム）</h3><span class="leg" id="legRt"></span></div>
+    <div class="phead"><h3>推定血圧と脈拍（リアルタイム）</h3><span class="leg" id="legRt"></span><button class="sec" id="btnRtSmooth" style="flex:none;min-height:26px;padding:2px 8px;font-size:11px">スムージング</button></div>
     <div class="plot rt" id="pRt"></div>
     <div class="row" style="justify-content:flex-end;margin-top:6px"><button class="sec" id="btnRtCsv" style="min-height:30px;padding:4px 10px;font-size:12px">表示中のデータをCSV保存</button></div>
-    <p class="hint">「表示中のデータをCSV保存」で、グラフに出ている範囲（拡大・移動しているときはその範囲）のリアルタイムの結果を、データの「CSVで保存」と同じ形式（先頭に設定値）で CSV に保存します。体動・noise の欄は 0 になります。リアルタイムの結果はこの画面を開いている間、最新の約 1 時間分（1500 回分）を持っています。</p>
+    <p class="hint">「スムージング」を押すと、グラフの SBP だけを「設定」の移動平均数で移動平均した値で表示します（もう一度押すと元に戻ります）。表示だけの変更で、記録や CSV の値は元のままです。<br>「表示中のデータをCSV保存」で、グラフに出ている範囲（拡大・移動しているときはその範囲）のリアルタイムの結果を、データの「CSVで保存」と同じ形式（先頭に設定値）で CSV に保存します。体動・noise の欄は 0 になります。リアルタイムの結果はこの画面を開いている間、最新の約 1 時間分（1500 回分）を持っています。</p>
     <div id="rtFallback" hidden>
       <div class="legend"><span><i style="background:var(--s1)"></i>SBP</span><span><i style="background:var(--s2)"></i>HR</span></div>
       <div class="chartwrap"><canvas id="chRt" height="190"></canvas></div>
@@ -262,7 +270,7 @@
   <div class="card">
     <h2>本体に送る設定</h2>
     <p class="hint" style="margin-top:0">本体から現在の設定を読み出す命令はないため、ここに表示されるのは「このアプリで最後に保存した値」です。変更して「本体に送信」を押すと、すべての項目を本体に書き込みます。</p>
-    <div class="grid2" id="devFields"></div>
+    <div id="devFields"></div>
     <div class="row" style="margin-top:12px">
       <button id="btnSend" disabled>本体に送信</button>
       <button class="sec" id="btnSaveDev">アプリに保存のみ</button>
@@ -350,12 +358,12 @@ const BPI = (() => {
     {key:'interval',  label:'測定間隔（秒）',        csv:'測定間隔',          code:0xA0, def:90},
     {key:'tNormal',   label:'計測時間・通常（ms）',  csv:'計測時間（通常）',  code:0xA1, def:1800},
     {key:'tRt',       label:'計測時間・リアル（ms）',csv:'計測時間（リアル）',code:0xA2, def:1800},
-    {key:'ledColor',  label:'LED色',                 csv:'LED色',             code:0xA3, def:3},
+    {key:'ledColor',  label:'LED点灯数',             csv:'LED色',             code:0xA3, def:3},
     {key:'ledDc',     label:'LED電流',               csv:'LED電流',           code:0xA4, def:40},
     {key:'ledPwm',    label:'LED PWM',               csv:'LEDPWM',            code:0xA4, def:100},
     {key:'avgNum',    label:'移動平均数',            csv:'移動平均数',        code:0xA5, def:3},
-    {key:'waveTh',    label:'周波数上限',            csv:'周波数上限',        code:0xA6, def:2380},
-    {key:'waveOff',   label:'周波数オフセット',      csv:'周波数オフセット',  code:0xA7, def:15},
+    {key:'waveTh',    label:'スレッショルド',        csv:'周波数上限',        code:0xA6, def:2380},
+    {key:'waveOff',   label:'オフセット',            csv:'周波数オフセット',  code:0xA7, def:15},
     {key:'sbp0',      label:'SBP0',                  csv:'SBP0',              code:0xA8, def:116},
     {key:'dbp0',      label:'DBP0',                  csv:'DBP0',              code:0xA9, def:75},
     {key:'bpn0',      label:'BPN0',                  csv:'BPN0',              code:0xAA, def:325},
@@ -704,7 +712,7 @@ if (typeof document !== 'undefined') (function app() {
   }
   function setConn(text, on) {
     const el = $('connState'); el.textContent = text; el.classList.toggle('on', on);
-    ['btnDisconnect','btnBat','btnCount','btnHealth','btnTime','btnDownload','btnSend','btnEraseDevice'].forEach(id => $(id).disabled = !on);
+    ['btnDisconnect','btnBat','btnCount','btnHealth','btnTime','btnDownload','btnSend','btnEraseDevice','btnReset'].forEach(id => $(id).disabled = !on);
     updateRtButtons();
   }
   function connected() { return !!chWrite; }
@@ -720,7 +728,7 @@ if (typeof document !== 'undefined') (function app() {
       case 'rt': onRt(p); break;
       case 'raw': onRaw(p); break;
       case 'battery': $('kBat').textContent = p.v; break;
-      case 'count': $('kCount').textContent = p.v; break;
+      case 'count': $('kCount').textContent = recCountFromRaw(p.v); break;
       case 'health': { const d = p.date; $('kTime').textContent = `${d[0] + 1900}/${d[1]}/${d[2]} ${d[3]}:${String(d[4]).padStart(2,'0')}`; break; }
       case 'ack': onAck(p); break;
       case 'eraseAck': onEraseAck(); break;
@@ -730,6 +738,13 @@ if (typeof document !== 'undefined') (function app() {
 
   // ---------------- 本体情報 ----------------
   $('btnBat').onclick = () => send(BPI.cmd.battery(), '電池残量');
+  // 本体の「記録件数」(C6 01) は、記録が使っているバイト数を 8 で割った値を返す（ファームの計算ミス）。
+  // 記録 1 件はフラッシュ上で 24 バイト（見出し 4 + データ 18 → 4 の倍数に切り上げ 20）で、
+  // 4096 バイトの区画に 170 件まで入る（余りの 16 バイトは使わない）。ここから本当の件数を出す
+  function recCountFromRaw(v) {
+    const bytes = v * 8, sec = Math.floor(bytes / 4096);
+    return sec * 170 + Math.min(170, Math.floor((bytes - sec * 4096) / 24));
+  }
   $('btnCount').onclick = () => send(BPI.cmd.flashCount(), '記録件数');
   $('btnHealth').onclick = () => send(BPI.cmd.health(), '本体の時刻');
   $('btnTime').onclick = async () => { await send(BPI.cmd.setTime(new Date()), '時刻合わせ'); setTimeout(() => send(BPI.cmd.health(), '本体の時刻'), 400); };
@@ -739,6 +754,8 @@ if (typeof document !== 'undefined') (function app() {
   const dl = {active:false, list:[], raws:[], crcNg:0, timer:null, expected:null};
   $('btnDownload').onclick = async () => {
     if (!connected()) return;
+    // アプリに記録が残っているときは、取得した記録が追加されることを一度知らせる
+    if (records.length && !confirm(`アプリ内に記録が ${records.length} 件あります。\nこのまま取得すると、本体の記録はこれに追加されます。\n\n上書きしたいときは、「キャンセル」して、先に「アプリ内の記録を消去」してください。\n\nこのまま追加で取得しますか？`)) return;
     Object.assign(dl, {active:true, list:[], raws:[], crcNg:0, expected:null});
     updateAwake();
     $('dlBar').style.width = '0';
@@ -1281,18 +1298,31 @@ if (typeof document !== 'undefined') (function app() {
     if (!rt.running && !(rt.stopAt && Date.now() - rt.stopAt < 4000)) { rt.running = true; updateRtButtons(); }   // 止めた直後に遅れて届いた分では「動作中」に戻さない
     const sbp = BPI.calcSbp(p.bpn, BPI.calcVb(p.max, p.min), p.hr, settings);
     $('rSbp').textContent = p.bpn ? sbp : '–'; $('rHr').textContent = p.hr || '–'; $('rBpn').textContent = p.bpn;
-    $('rVb').textContent = BPI.calcVb(p.max, p.min); $('rEst').textContent = p.est; $('rN').textContent = rt.list.length;
+    $('rN').textContent = rt.list.length;
     drawRt(); drawPulse();
+  }
+  // スムージング: 表示する SBP だけを、設定の「移動平均数」で移動平均した値にする（その点と前の点の平均）。
+  // 表示だけに使い、記録・CSV・上の数字は元の値のまま
+  let rtSmooth = false;
+  $('btnRtSmooth').onclick = () => { rtSmooth = !rtSmooth; $('btnRtSmooth').classList.toggle('act', rtSmooth); drawRt(); };
+  function rtView() {
+    const pts = rt.list.map(r => { const vb = BPI.calcVb(r.max, r.min); return {t: r.t, sbp: r.bpn > 0 ? BPI.calcSbp(r.bpn, vb, r.hr, settings) : null, hr: r.hr, motion: null, vb}; });
+    if (rtSmooth) {
+      const n = Math.max(1, Math.round(+settings.avgNum || 1)), win = [];
+      pts.forEach(p => { if (p.sbp == null) return; win.push(p.sbp); if (win.length > n) win.shift(); p.sbp = Math.round(win.reduce((a, b) => a + b, 0) / win.length * 10) / 10; });
+    }
+    return pts;
   }
   function drawRt() {
     if (hasPlotly()) {
       $('rtFallback').hidden = true; $('pRt').hidden = false;
-      plotBP('pRt', 'legRt', rt.list.map(r => { const vb = BPI.calcVb(r.max, r.min); return {t: r.t, sbp: r.bpn > 0 ? BPI.calcSbp(r.bpn, vb, r.hr, settings) : null, hr: r.hr, motion: null, vb}; }), {avg: false, sec: true});
+      plotBP('pRt', 'legRt', rtView(), {avg: false, sec: true});
       return;
     }
     $('rtFallback').hidden = false; $('pRt').hidden = true;
+    const v = rtView();
     drawChart($('chRt'), [
-      {color: css('--s1'), pts: rt.list.filter(r => r.bpn > 0).map(r => [r.t, BPI.calcSbp(r.bpn, BPI.calcVb(r.max, r.min), r.hr, settings)])},
+      {color: css('--s1'), pts: v.filter(p => p.sbp != null).map(p => [p.t, p.sbp])},
       {color: css('--s2'), pts: rt.list.filter(r => r.hr > 0).map(r => [r.t, r.hr])},
     ], {time: true, dots: true, gapMs: Infinity});
   }
@@ -1444,19 +1474,69 @@ if (typeof document !== 'undefined') (function app() {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { awake.on = false; updateAwake(); } });
 
   // ---------------- 設定 ----------------
+  // ◀ ▶ で 1 単位ずつ増減する項目（単位, 下限, 上限）。入力欄をタップして直接入力もそのままできる
+  const STEPS = {
+    interval: [10, 10, 300], tNormal: [100, 800, 3000], tRt: [100, 800, 3000],
+    sbp0: [1, 70, 250], dbp0: [1, 40, 150], bpn0: [1, 200, 420],
+    ledDc: [1, 1, 70], ledPwm: [10, 10, 250], ledColor: [1, 1, 3],
+    waveTh: [5, 2100, 3000], waveOff: [1, 0, 50], avgNum: [1, 1, 10],
+  };
   function field(p, host) {
     const l = document.createElement('label'); l.className = 'f';
-    l.innerHTML = `<span>${p.label}</span><input type="number" inputmode="decimal" step="any" id="f_${p.key}"><span class="st" id="st_${p.key}"></span>`;
+    const st = STEPS[p.key];
+    const input = `<input type="number" inputmode="decimal" step="any" id="f_${p.key}">`;
+    l.innerHTML = `<span>${p.label}</span>` +
+      (st ? `<span class="stepper"><button type="button" class="stp" data-d="-1" aria-label="減らす">◀</button>${input}<button type="button" class="stp" data-d="1" aria-label="増やす">▶</button></span>` : input) +
+      `<span class="st" id="st_${p.key}"></span>`;
     host.appendChild(l);
+    if (!st) return;
+    const [unit, lo, hi] = st, inp = l.querySelector('input');
+    const bump = (d) => {
+      let v = parseFloat(inp.value); if (!Number.isFinite(v)) v = settings[p.key];
+      v = Math.min(hi, Math.max(lo, Math.round((v + d * unit) * 1000) / 1000));
+      inp.value = v;
+    };
+    // 直接入力した数字も、入力を終えたとき（ほかを触ったとき）に範囲内に収める
+    inp.addEventListener('change', () => {
+      const v = parseFloat(inp.value);
+      if (!Number.isFinite(v)) { inp.value = settings[p.key]; return; }
+      const c = Math.min(hi, Math.max(lo, v));
+      if (c !== v) { inp.value = c; toast(`${p.label} は ${lo}〜${hi} の範囲です。${c} にしました`); }
+    });
+    l.querySelectorAll('.stp').forEach(b => {
+      const d = +b.dataset.d; let t1 = null, t2 = null;
+      const stop = () => { clearTimeout(t1); clearInterval(t2); t1 = t2 = null; };
+      // 1 回押すと 1 単位。押し続けると 0.4 秒後から続けて増減する
+      b.addEventListener('pointerdown', (e) => { e.preventDefault(); bump(d); stop(); t1 = setTimeout(() => { t2 = setInterval(() => bump(d), 90); }, 400); });
+      ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => b.addEventListener(ev, stop));
+      b.addEventListener('click', (e) => e.preventDefault());   // label の中なので、押しても入力欄にフォーカスを移さない
+      b.addEventListener('contextmenu', (e) => e.preventDefault());
+    });
   }
-  BPI.DEV_PARAMS.forEach(p => field(p, $('devFields')));
+  // 本体に送る設定は、見出しごとに分けて並べる（送る順番は DEV_PARAMS のまま）
+  const DEV_GROUPS = [
+    ['測定時間', ['interval', 'tNormal', 'tRt']],
+    ['血圧計キャリブレーション', ['sbp0', 'dbp0', 'bpn0']],
+    ['LED調整', ['ledDc', 'ledPwm', 'ledColor']],
+    ['PPG調整', ['waveTh', 'waveOff']],
+    ['グラフ表示', ['avgNum']],
+  ];
+  DEV_GROUPS.forEach(([title, keys]) => {
+    const h = document.createElement('h3'); h.className = 'subh'; h.textContent = title; $('devFields').appendChild(h);
+    const g = document.createElement('div'); g.className = 'grid3'; $('devFields').appendChild(g);
+    keys.forEach(k => field(BPI.DEV_PARAMS.find(p => p.key === k), g));
+  });
   BPI.APP_PARAMS.forEach(p => field(p, $('appFields')));
   function renderSettings() {
     for (const p of [...BPI.DEV_PARAMS, ...BPI.APP_PARAMS]) $('f_' + p.key).value = settings[p.key];
     $('alphaNow').textContent = `今の設定では α = ${(BPI.alphaEff(settings) / 100).toFixed(2)}、α2 = ${(BPI.alpha2Eff(settings) / 100).toFixed(2)}。`;
   }
   function readFields(list) {
-    for (const p of list) { const v = parseFloat($('f_' + p.key).value); if (Number.isFinite(v)) settings[p.key] = v; }
+    for (const p of list) {
+      let v = parseFloat($('f_' + p.key).value); if (!Number.isFinite(v)) continue;
+      const st = STEPS[p.key]; if (st) v = Math.min(st[2], Math.max(st[1], v));   // 範囲の外は端の値に
+      settings[p.key] = v;
+    }
     save(LS_SET, settings);
   }
   renderSettings();
@@ -1472,8 +1552,14 @@ if (typeof document !== 'undefined') (function app() {
   }
   $('btnSend').onclick = async () => {
     readFields(BPI.DEV_PARAMS);
-    for (const p of BPI.DEV_PARAMS) $('st_' + p.key).textContent = '';
     $('btnSend').disabled = true;
+    const ng = await sendAllSettings();
+    $('sendStatus').textContent = ng ? `完了（${ng} 項目で確認が取れませんでした）` : 'すべての項目を本体に設定しました';
+    $('btnSend').disabled = !connected();
+  };
+  // アプリに保存されている設定をすべて本体に書き込む。確認が取れなかった項目の数を返す
+  async function sendAllSettings() {
+    for (const p of BPI.DEV_PARAMS) $('st_' + p.key).textContent = '';
     let ng = 0;
     const items = [];
     for (const p of BPI.DEV_PARAMS) {
@@ -1484,6 +1570,7 @@ if (typeof document !== 'undefined') (function app() {
     for (let i = 0; i < items.length; i++) {
       const it = items[i];
       $('sendStatus').textContent = `送信中… ${i + 1} / ${items.length}（${it.label}）`;
+      if (erase.reset) $('resetStatus').textContent = `2/3 設定を書き込んでいます… ${i + 1} / ${items.length}（${it.label}）`;
       const wait = waitAck(it.code);
       await send(it.bytes, it.label);
       const r = await wait;
@@ -1494,8 +1581,38 @@ if (typeof document !== 'undefined') (function app() {
       }
       if (r !== true) ng++;
     }
-    $('sendStatus').textContent = ng ? `完了（${ng} 項目で確認が取れませんでした）` : 'すべての項目を本体に設定しました';
-    $('btnSend').disabled = !connected();
+    return ng;
+  }
+
+  // ---- 本体リセット: ファームを書き換えた後などに、1 回で「データ削除 → 設定の書き込み → 時刻合わせ」をする
+  $('btnReset').onclick = async () => {
+    if (!connected() || erase.waiting) return;
+    if (dl.active) { toast('データの取得中はリセットできません'); return; }
+    if (rt.running || raw.running) { toast('リアルタイム・生波形を止めてからリセットしてください'); return; }
+    if (!confirm('本体をリセットします。\n\n1. 本体の記録をすべて削除\n2. アプリの「設定」の値を本体に書き込み\n3. 本体の時刻をスマホの時刻に合わせる\n\n削除した記録は元に戻せません。よろしいですか？')) return;
+    $('btnReset').disabled = true;
+    const st = (t) => { $('resetStatus').textContent = t; };
+    // 1. 記録の削除（本体はすぐ応答する。応答がないときだけ最大 5 秒待つ）
+    st('本体をリセットしています…');
+    erase.waiting = true;
+    await send(BPI.cmd.flashErase(), '本体のデータを一括削除');
+    for (let i = 0; i < 50 && erase.waiting; i++) await new Promise(r => setTimeout(r, 100));
+    const erased = !erase.waiting; erase.waiting = false;
+    await new Promise(r => setTimeout(r, 200));    // 削除はフラッシュの先頭を消すだけで一瞬。本体は命令を順に処理するので、少し間を空けるだけでよい
+    // 2. 設定の書き込み
+    if (!connected()) { st('途中で切断されました'); return; }
+    readFields(BPI.DEV_PARAMS);
+    erase.reset = true; const ng = await sendAllSettings(); erase.reset = false;
+    // 3. 時刻合わせ
+    if (!connected()) { st('途中で切断されました'); return; }
+    st('3/3 本体の時刻を合わせています…');
+    await send(BPI.cmd.setTime(new Date()), '時刻合わせ');
+    await new Promise(r => setTimeout(r, 400));
+    if (connected()) { await send(BPI.cmd.health(), '本体の時刻'); await new Promise(r => setTimeout(r, 300)); await send(BPI.cmd.flashCount(), '記録件数'); }
+    const msg = `本体リセット完了：削除${erased ? '✓' : '？（応答なし）'}　設定${ng ? `？（${ng} 項目で確認なし）` : '✓'}　時刻✓`;
+    st(msg + '（' + new Date().toLocaleTimeString() + '）');
+    toast(erased && !ng ? '本体をリセットしました' : '本体リセット：確認が取れない項目があります');
+    $('btnReset').disabled = !connected();
   };
 
   window.addEventListener('resize', () => { renderData(); drawRt(); drawPulse(); drawRaw(); });
