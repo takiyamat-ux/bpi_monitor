@@ -251,8 +251,8 @@
       <button class="sec" id="btnRawStop" disabled>停止</button>
       <span class="muted" id="rawRate"></span>
     </div>
-    <p class="hint">本体のデバッグ機能（PPG の AD 値を BLE で送る）を使います。ファーム Ver4.12 以降は 100 点/秒で届き、直近の約 5 秒を表示します。グラフの上で 2 本指のピンチ（パソコンはホイール）で表示する時間の幅を 1〜30 秒に変えられます。グラフをタップ（クリック）すると一時停止し、横にスワイプ（ドラッグ）すると最大 60 秒前までさかのぼれます。もう一度タップで再開します。「表示中の波形をCSV保存」で、今グラフに出ている範囲の波形（時刻・経過秒・AD 値）を CSV に保存します。Ver4.11 以前のファームは約 2 分に 1 点しか届きません。<br>ファーム Ver4.13 以降は、リアルタイムの表示中も生波形を ON／OFF できます（OFF のときは本体は生波形を送らないので、消費電力は増えません）。Ver4.12 以前は同時に動かせないため、生波形を始めるとリアルタイムは自動で止まります。</p>
-    <div class="row" style="justify-content:space-between;margin-top:6px"><span class="muted" id="rawWin"></span><span class="row" style="gap:6px"><button class="sec" id="btnRawCsv" style="min-height:30px;padding:4px 10px;font-size:12px">表示中の波形をCSV保存</button><button class="sec" id="btnRawWinReset" style="min-height:30px;padding:4px 10px;font-size:12px">5 秒に戻す</button></span></div>
+    <p class="hint">本体のデバッグ機能（PPG の AD 値を BLE で送る）を使います。ファーム Ver4.12 以降は 100 点/秒で届き、直近の約 5 秒を表示します。グラフの上で 2 本指のピンチ（パソコンはホイール）で表示する時間の幅を 1〜30 秒に変えられます（「幅5秒」で 5 秒に戻ります）。グラフをタップ（クリック）すると一時停止し、横にスワイプ（ドラッグ）すると最大 60 秒前までさかのぼれます。もう一度タップで再開します。「CSV保存」で、今グラフに出ている範囲の波形（時刻・経過秒・AD 値）を CSV に保存します。Ver4.11 以前のファームは約 2 分に 1 点しか届きません。<br>ファーム Ver4.13 以降は、リアルタイムの表示中も生波形を ON／OFF できます（OFF のときは本体は生波形を送らないので、消費電力は増えません）。Ver4.12 以前は同時に動かせないため、生波形を始めるとリアルタイムは自動で止まります。</p>
+    <div class="row" style="justify-content:space-between;margin-top:6px;flex-wrap:nowrap"><span class="muted" id="rawWin" style="flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px"></span><span class="row" style="gap:6px;flex:none;flex-wrap:nowrap"><button class="sec" id="btnRawCsv" style="min-height:30px;padding:4px 10px;font-size:12px">CSV保存</button><button class="sec" id="btnRawWinReset" style="min-height:30px;padding:4px 10px;font-size:12px">幅5秒</button></span></div>
     <div class="chartwrap"><canvas id="chRaw" height="170" style="touch-action:pan-y"></canvas></div>
   </div>
 </section>
@@ -1346,10 +1346,10 @@ if (typeof document !== 'undefined') (function app() {
   function drawRaw() {
     const w = Math.round(raw.win), src = rawSrc(); clampOff();
     const end = src.length - Math.round(raw.off), pts = src.slice(Math.max(0, end - w), end);
-    const ws = `表示幅 ${(raw.win / RAW_HZ).toFixed(raw.win < 1000 ? 1 : 0)} 秒`;
+    const ws = `幅${(raw.win / RAW_HZ).toFixed(raw.win < 1000 ? 1 : 0)}秒`;
     $('rawWin').textContent = raw.paused
-      ? `⏸ 一時停止中　${ws}${raw.off >= 1 ? `　最新から ${(raw.off / RAW_HZ).toFixed(1)} 秒前` : ''}（横にスワイプでさかのぼる・タップで再開）`
-      : `${ws}（タップで一時停止）`;
+      ? `⏸ 停止中 ${ws}${raw.off >= 1 ? ` ・${(raw.off / RAW_HZ).toFixed(1)}秒前` : ''}`   // 1 行に収まるよう短く（操作の説明はヘルプに）
+      : `${ws}（タップで停止）`;
     $('chRaw').classList.toggle('paused', raw.paused);
     drawChart($('chRaw'), [{color: css('--s1'), pts}], {time: true, gapMs: Infinity});
   }
