@@ -106,8 +106,8 @@
   .g-sel{position:absolute;z-index:4;pointer-events:none;background:rgba(15,110,110,.12);border-left:1px solid #0f6e6e;border-right:1px solid #0f6e6e}
   .g-sel.out{background:rgba(217,83,79,.10);border-color:#d9534f}
   .g-area{position:absolute;z-index:4;touch-action:pan-y;-webkit-touch-callout:none}
-  .g-axis{position:absolute;z-index:4;touch-action:none}.plot.rt{height:221px}
-  @media (max-width:600px){.plot{height:300px}.plot.rt{height:196px}.leg{gap:5px}.leg button{font-size:10.5px;gap:2px}.leg i{width:7px;height:7px}.leg i.line{width:10px}}
+  .g-axis{position:absolute;z-index:4;touch-action:none}.plot.rt{height:195px}
+  @media (max-width:600px){.plot{height:300px}.plot.rt{height:170px}.leg{gap:5px}.leg button{font-size:10.5px;gap:2px}.leg i{width:7px;height:7px}.leg i.line{width:10px}}
 </style>
 </head>
 <body>
@@ -179,7 +179,7 @@
     </div>
     <div class="progress"><div id="dlBar"></div></div>
     <div id="dlStatus" class="muted"></div>
-    <p class="hint">取得するときは本体を BLE モードで接続してください。取得の開始時に本体の時刻をスマホの時刻に合わせます。「CSV読込」は以前に保存した CSV をアプリに読み込みます。「CSV保存」はアプリにある記録を CSV に保存します。</p>
+    <p class="hint">取得するときは本体を BLE モードで接続してください。取得の開始時に本体の時刻をスマホの時刻に合わせます。「CSV読込」は以前に保存した CSV をアプリに読み込みます（CSV の先頭の本体の設定値は、設定画面の「設定3」に書き込みます）。「CSV保存」はアプリにある記録を CSV に保存します。</p>
     <div class="row" style="margin-top:10px;justify-content:space-between;flex-wrap:nowrap;gap:6px">
       <button class="danger" id="btnEraseDevice" disabled style="font-size:12.5px;padding:6px 8px;white-space:nowrap">本体のデータを一括削除</button>
       <button class="danger" id="btnClearLocal" style="font-size:12.5px;padding:6px 8px;white-space:nowrap">アプリ内の記録を消去</button>
@@ -237,19 +237,32 @@
     </div>
     <p class="hint">本体がリアルタイムモードに入り、1 回の解析ごと（数秒ごと）に結果が届きます。電池が 10% 未満になると本体側で停止します。</p>
     <div class="kpis slim" style="margin-top:8px;grid-template-columns:repeat(4,1fr)">
+      <div class="kpi"><div class="v" id="aSbp">–</div><div class="l">平均SBP</div></div>
+      <div class="kpi"><div class="v" id="aBpn">–</div><div class="l">平均BPN</div></div>
+      <div class="kpi"><div class="v" id="aHr">–</div><div class="l">平均HR</div></div>
+      <div class="kpi"><div class="v" id="aN">0</div><div class="l">件数</div></div>
+    </div>
+    <div class="kpis slim" style="margin-top:4px;grid-template-columns:repeat(4,1fr)">
       <div class="kpi"><div class="v" id="rSbp">–</div><div class="l">SBP</div></div>
       <div class="kpi"><div class="v" id="rBpn">–</div><div class="l">BPN</div></div>
       <div class="kpi"><div class="v" id="rHr">–</div><div class="l">HR</div></div>
       <div class="kpi"><div class="v" id="rN">0</div><div class="l">受信数</div></div>
     </div>
   </div>
-  <div class="card">
+  <div class="card" id="pulseCard">
     <h2>脈波の形（最新の解析結果から描画）</h2>
     <div class="chartwrap" style="width:55%;margin:0 auto"><canvas id="chPulse" height="94"></canvas></div>
-    <p class="hint">谷（min）→ 1 つ目の山（max、tmax1）→ 2 つ目の山（max2、tmax2）を結んだ模式図です。生の波形は下の「生波形」で見られます。</p>
+    <p class="hint">谷（min）→ 1 つ目の山（max、tmax1）→ 2 つ目の山（max2、tmax2）を結んだ模式図です。「生波形 開始」を押すと、この場所に生波形を表示します（「停止」で元に戻ります）。</p>
+  </div>
+  <div class="card" id="rawCard" hidden>
+    <h2>生波形（デバッグ機能）</h2>
+    <div class="muted" id="rawRate"></div>
+    <p class="hint">生波形の開始・停止は、上の「リアルタイム測定」の右側にある「生波形 開始」「停止」で行います。本体のデバッグ機能（PPG の AD 値を BLE で送る）を使います。ファーム Ver4.12 以降は 100 点/秒で届き、直近の約 5 秒を表示します。グラフの上で 2 本指のピンチ（パソコンはホイール）で表示する時間の幅を 1〜30 秒に変えられます（「幅5秒」で 5 秒に戻ります）。グラフをタップ（クリック）すると一時停止し、横にスワイプ（ドラッグ）すると最大 60 秒前までさかのぼれます。もう一度タップで再開します。「CSV保存」で、今グラフに出ている範囲の波形（時刻・経過秒・AD 値）を CSV に保存します。Ver4.11 以前のファームは約 2 分に 1 点しか届きません。<br>ファーム Ver4.13 以降は、リアルタイムの表示中も生波形を ON／OFF できます（OFF のときは本体は生波形を送らないので、消費電力は増えません）。Ver4.12 以前は同時に動かせないため、生波形を始めるとリアルタイムは自動で止まります。</p>
+    <div class="row" style="justify-content:space-between;margin-top:6px;flex-wrap:nowrap"><span class="muted" id="rawWin" style="flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px"></span><span class="row" style="gap:6px;flex:none;flex-wrap:nowrap"><button class="sec" id="btnRawCsv" style="min-height:30px;padding:4px 10px;font-size:12px">CSV保存</button><button class="sec" id="btnRawWinReset" style="min-height:30px;padding:4px 10px;font-size:12px">幅5秒</button></span></div>
+    <div class="chartwrap"><canvas id="chRaw" height="140" style="touch-action:pan-y"></canvas></div>
   </div>
   <div class="card">
-    <div class="phead"><h3>推定血圧と脈拍（リアルタイム）</h3><span class="leg" id="legRt"></span><button class="sec" id="btnRtSmooth" style="flex:none;min-height:26px;padding:2px 8px;font-size:11px">スムージング</button></div>
+    <div class="phead"><h3>リアルタイム</h3><span class="leg" id="legRt"></span><button class="sec" id="btnRtSmooth" style="flex:none;min-height:26px;padding:2px 8px;font-size:11px">スムージング</button></div>
     <div class="plot rt" id="pRt"></div>
     <div class="row" style="justify-content:flex-end;margin-top:6px"><button class="sec" id="btnRtCsv" style="min-height:30px;padding:4px 10px;font-size:12px">表示中のデータをCSV保存</button></div>
     <p class="hint">「スムージング」を押すと、グラフの SBP だけを「設定」の移動平均数で移動平均した値で表示します（もう一度押すと元に戻ります）。表示だけの変更で、記録や CSV の値は元のままです。<br>「表示中のデータをCSV保存」で、グラフに出ている範囲（拡大・移動しているときはその範囲）のリアルタイムの結果を、データの「CSVで保存」と同じ形式（先頭に設定値）で CSV に保存します。体動・noise の欄は 0 になります。リアルタイムの結果はこの画面を開いている間、最新の約 1 時間分（1500 回分）を持っています。</p>
@@ -258,19 +271,14 @@
       <div class="chartwrap"><canvas id="chRt" height="190"></canvas></div>
     </div>
   </div>
-  <div class="card">
-    <h2>生波形（デバッグ機能）</h2>
-    <div class="muted" id="rawRate"></div>
-    <p class="hint">生波形の開始・停止は、上の「リアルタイム測定」の右側にある「生波形 開始」「停止」で行います。本体のデバッグ機能（PPG の AD 値を BLE で送る）を使います。ファーム Ver4.12 以降は 100 点/秒で届き、直近の約 5 秒を表示します。グラフの上で 2 本指のピンチ（パソコンはホイール）で表示する時間の幅を 1〜30 秒に変えられます（「幅5秒」で 5 秒に戻ります）。グラフをタップ（クリック）すると一時停止し、横にスワイプ（ドラッグ）すると最大 60 秒前までさかのぼれます。もう一度タップで再開します。「CSV保存」で、今グラフに出ている範囲の波形（時刻・経過秒・AD 値）を CSV に保存します。Ver4.11 以前のファームは約 2 分に 1 点しか届きません。<br>ファーム Ver4.13 以降は、リアルタイムの表示中も生波形を ON／OFF できます（OFF のときは本体は生波形を送らないので、消費電力は増えません）。Ver4.12 以前は同時に動かせないため、生波形を始めるとリアルタイムは自動で止まります。</p>
-    <div class="row" style="justify-content:space-between;margin-top:6px;flex-wrap:nowrap"><span class="muted" id="rawWin" style="flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px"></span><span class="row" style="gap:6px;flex:none;flex-wrap:nowrap"><button class="sec" id="btnRawCsv" style="min-height:30px;padding:4px 10px;font-size:12px">CSV保存</button><button class="sec" id="btnRawWinReset" style="min-height:30px;padding:4px 10px;font-size:12px">幅5秒</button></span></div>
-    <div class="chartwrap"><canvas id="chRaw" height="170" style="touch-action:pan-y"></canvas></div>
-  </div>
 </section>
 
 <!-- ============ 設定 ============ -->
 <section class="page" id="p-set">
   <div class="card">
     <h2>本体に送る設定</h2>
+    <div class="seg" id="presetSeg" style="margin-bottom:6px"><button data-n="1">設定1</button><button data-n="2">設定2</button><button data-n="3">設定3</button></div>
+    <p class="hint" style="margin-top:0">設定1〜3 の 3 組の値を覚えておけます。ボタンで組を選ぶと、その値が下に出ます。値を変えて「本体に送信」か「アプリに保存のみ」を押すと、選んでいる組に覚えます。CSV を読み込むと、CSV の先頭の設定値はいつも「設定3」に書き込みます。</p>
     <p class="hint" style="margin-top:0">本体から現在の設定を読み出す命令はないため、ここに表示されるのは「このアプリで最後に保存した値」です。変更して「本体に送信」を押すと、すべての項目を本体に書き込みます。</p>
     <div id="devFields"></div>
     <div class="row" style="margin-top:12px">
@@ -573,6 +581,13 @@ if (typeof document !== 'undefined') (function app() {
 
   // ---------------- 状態 ----------------
   let settings = Object.assign(BPI.defaults(), load(LS_SET, {}));
+  // 本体に送る設定を 3 組（設定1〜3）覚えておく。選んでいる組の値が settings に入っている
+  const LS_PRE = 'bpi_presets_v1';
+  const devOf = (o) => { const r = {}; for (const p of BPI.DEV_PARAMS) if (o[p.key] !== undefined) r[p.key] = o[p.key]; return r; };
+  let presets = load(LS_PRE, null);
+  if (!presets || !presets.p) presets = {cur: 1, p: {1: devOf(settings), 2: devOf(settings), 3: devOf(settings)}};
+  Object.assign(settings, presets.p[presets.cur]);
+  const savePresets = () => save(LS_PRE, presets);
   let records = (load(LS_REC, []) || []).map(r => Object.assign(r, {date: new Date(r.date)}));
   let dev = null, chWrite = null, chNotify = null;
   let rangeHours = 24;
@@ -869,8 +884,18 @@ if (typeof document !== 'undefined') (function app() {
     const {settings: s, records: list} = BPI.parseCsv(await f.text());
     const added = mergeRecords(list);
     toast(`CSV から ${list.length} 件を読み込みました（新規 ${added} 件）`);
-    if (Object.keys(s).length && confirm('CSV の先頭に書かれた設定値を、アプリの設定に反映しますか？')) {
-      Object.assign(settings, s); save(LS_SET, settings); renderSettings();
+    // 本体に送る設定値は、いつも「設定3」に書き込む
+    const sd = devOf(s);
+    if (Object.keys(sd).length) {
+      presets.p[3] = Object.assign({}, presets.p[3], sd); savePresets();
+      if (presets.cur === 3) { Object.assign(settings, sd); save(LS_SET, settings); }
+      renderSettings();
+      alert('CSV の先頭に書かれた本体の設定値を「設定3」に書き込みました。\n本体に送るときは、設定画面で「設定3」を選んで「本体に送信」を押してください。');
+    }
+    // アプリ側の係数は、反映するかを聞く
+    const sa = {}; for (const p of BPI.APP_PARAMS) if (s[p.key] !== undefined) sa[p.key] = s[p.key];
+    if (Object.keys(sa).length && confirm('CSV の先頭に書かれたアプリ側の係数（α係数・VB0 など）を、アプリの設定に反映しますか？')) {
+      Object.assign(settings, sa); save(LS_SET, settings); renderSettings();
     }
     e.target.value = '';
     renderData();
@@ -991,7 +1016,8 @@ if (typeof document !== 'undefined') (function app() {
     const pad = Math.max(30e3, (t1 - t0) * 0.01);
     el._ext = [t0 - pad, t1 + pad];
     const homeX = [isoL(el._ext[0]), isoL(el._ext[1])];
-    el._home = {x: homeX, y: [0, yMax]};
+    const yMin = opt.yMin || 0;
+    el._home = {x: homeX, y: [yMin, yMax]};
     const L = {
       paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)',
       font: {family: 'Noto Sans JP, Hiragino Sans, sans-serif', size: narrow ? 10 : 12, color: '#1a1f36'},
@@ -999,7 +1025,7 @@ if (typeof document !== 'undefined') (function app() {
       showlegend: false, hovermode: 'closest', hoverdistance: 6, dragmode: false,   // 値はマウスがドットの上にあるときだけ、そのドットの値を 1 つ   // ドラッグ・スワイプはこのアプリで処理する（attachGestures）
       xaxis: {type: 'date', gridcolor: gc, range: el._userX || homeX, fixedrange: true, tickformat: span > 36 * 3600e3 ? '%m/%d %H:%M' : opt.sec && span < 15 * 60e3 ? '%H:%M:%S' : '%H:%M',
         title: narrow ? undefined : {text: '時刻', standoff: 4}, tickfont: {size: narrow ? 10 : 12}, hoverformat: '%m/%d %H:%M:%S'},
-      yaxis: {range: el._userY || [0, yMax], ...(el._userY ? {} : {dtick: 20}), gridcolor: gc, zeroline: false, fixedrange: true,
+      yaxis: {range: el._userY || [yMin, yMax], ...(el._userY ? {} : {dtick: 20}), gridcolor: gc, zeroline: false, fixedrange: true,
         title: narrow ? undefined : {text: '血圧／脈拍', standoff: 4}, tickfont: {size: narrow ? 10 : 12}},
       annotations: pts.length ? [] : [{text: 'データなし', xref: 'paper', yref: 'paper', x: 0.5, y: 0.5, showarrow: false, font: {size: 13, color: '#8a9696'}}],
     };
@@ -1251,6 +1277,9 @@ if (typeof document !== 'undefined') (function app() {
     const c = connected();
     $('btnRtStart').disabled = !c || rt.running; $('btnRtStop').disabled = !c || !rt.running;
     $('btnRawStart').disabled = !c || raw.running; $('btnRawStop').disabled = !c || !raw.running;
+    // 生波形の動作中は「脈波の形」の場所に生波形を出す
+    const showRaw = !!raw.running;
+    if ($('rawCard').hidden === showRaw) { $('rawCard').hidden = !showRaw; $('pulseCard').hidden = showRaw; if (showRaw) drawRaw(); else drawPulse(); }
     updateAwake();
   }
   // 生波形とリアルタイム:
@@ -1260,7 +1289,7 @@ if (typeof document !== 'undefined') (function app() {
   const wait = (ms) => new Promise(r => setTimeout(r, ms));
   const rtActive = () => rt.running || (rt.list.length && Date.now() - rt.list[rt.list.length - 1].t < 6000);
   async function stopRt(reason) {
-    rt.running = false; rt.stopAt = Date.now(); updateRtButtons();
+    rt.running = false; rt.stopAt = Date.now(); resetAvg(); updateRtButtons();
     await send(BPI.cmd.exitRt(), 'リアルタイム停止' + (reason ? '（' + reason + '）' : ''));
   }
   async function stopRaw(reason) {
@@ -1270,7 +1299,7 @@ if (typeof document !== 'undefined') (function app() {
   $('btnRtStart').onclick = async () => {
     const keepRaw = raw.running && raw.rtOk !== false;   // 生波形も続けて見る（Ver4.13 以降）
     if (raw.running) { await send(BPI.cmd.rawStop(), '生波形 一時停止（リアルタイムに切り替えるため）'); if (!keepRaw) { raw.running = false; } await wait(500); }
-    rt.list = []; $('rN').textContent = 0; rt.running = true; updateRtButtons(); await send(BPI.cmd.enterRt(), 'リアルタイム開始');
+    rt.list = []; $('rN').textContent = 0; resetAvg(); rt.running = true; updateRtButtons(); await send(BPI.cmd.enterRt(), 'リアルタイム開始');
     if (keepRaw) { await wait(1500); if (raw.running && rt.running && connected()) await rawOnInRt(); }
   };
   // リアルタイムのグラフに出ている範囲（拡大・移動していればその範囲）を CSV に保存する
@@ -1315,12 +1344,26 @@ if (typeof document !== 'undefined') (function app() {
     await stopRt('生波形を始めるため'); await wait(1500);
     if (raw.running && connected()) { raw.t0 = Date.now(); raw.n = 0; await send(BPI.cmd.rawStart(), '生波形 開始'); }
   }
+  // 開始を押してからの平均（測定できなかった回＝BPN 0・HR 0 は除く）。停止でリセット
+  const avg = {n: 0, sbp: 0, bpn: 0, hr: 0, nb: 0, nh: 0};
+  function resetAvg() { Object.assign(avg, {n: 0, sbp: 0, bpn: 0, hr: 0, nb: 0, nh: 0}); showAvg(); }
+  function showAvg() {
+    $('aSbp').textContent = avg.nb ? Math.round(avg.sbp / avg.nb) : '–';
+    $('aBpn').textContent = avg.nb ? Math.round(avg.bpn / avg.nb) : '–';
+    $('aHr').textContent = avg.nh ? Math.round(avg.hr / avg.nh) : '–';
+    $('aN').textContent = avg.nb;
+  }
   function onRt(p) {
     rt.last = p; rt.list.push(Object.assign({t: Date.now()}, p)); if (rt.list.length > 1500) rt.list.shift();   // 約 1 時間分
     if (!rt.running && !(rt.stopAt && Date.now() - rt.stopAt < 4000)) { rt.running = true; updateRtButtons(); }   // 止めた直後に遅れて届いた分では「動作中」に戻さない
     const sbp = BPI.calcSbp(p.bpn, BPI.calcVb(p.max, p.min), p.hr, settings);
     $('rSbp').textContent = p.bpn ? sbp : '–'; $('rHr').textContent = p.hr || '–'; $('rBpn').textContent = p.bpn;
     $('rN').textContent = rt.list.length;
+    if (rt.running) {
+      if (p.bpn > 0) { avg.nb++; avg.sbp += sbp; avg.bpn += p.bpn; }
+      if (p.hr > 0) { avg.nh++; avg.hr += p.hr; }
+      showAvg();
+    }
     drawRt(); drawPulse();
   }
   // スムージング: 表示する SBP だけを、設定の「移動平均数」で移動平均した値にする（その点と前の点の平均）。
@@ -1338,7 +1381,7 @@ if (typeof document !== 'undefined') (function app() {
   function drawRt() {
     if (hasPlotly()) {
       $('rtFallback').hidden = true; $('pRt').hidden = false;
-      plotBP('pRt', 'legRt', rtView(), {avg: false, sec: true});
+      plotBP('pRt', 'legRt', rtView(), {avg: false, sec: true, yMin: 40});
       return;
     }
     $('rtFallback').hidden = false; $('pRt').hidden = true;
@@ -1564,7 +1607,19 @@ if (typeof document !== 'undefined') (function app() {
       settings[p.key] = v;
     }
     save(LS_SET, settings);
+    if (list === BPI.DEV_PARAMS) { presets.p[presets.cur] = devOf(settings); savePresets(); }   // 選んでいる組（設定1〜3）にも覚える
   }
+  function renderPresets() {
+    document.querySelectorAll('#presetSeg button').forEach(b => b.classList.toggle('act', +b.dataset.n === presets.cur));
+  }
+  document.querySelectorAll('#presetSeg button').forEach(b => b.onclick = () => {
+    const n = +b.dataset.n; if (n === presets.cur) return;
+    presets.cur = n; Object.assign(settings, presets.p[n]); save(LS_SET, settings); savePresets();
+    for (const p of BPI.DEV_PARAMS) $('st_' + p.key).textContent = '';
+    renderSettings(); renderPresets(); $('sendStatus').textContent = '';
+    toast(`設定${n} を選びました。「本体に送信」で本体に書き込みます`);
+  });
+  renderPresets();
   renderSettings();
   $('btnSaveDev').onclick = () => { readFields(BPI.DEV_PARAMS); renderSettings(); toast('アプリに保存しました（本体には送っていません）'); };
   $('btnSaveApp').onclick = () => { readFields(BPI.APP_PARAMS); renderSettings(); toast('保存しました'); renderData(); };
