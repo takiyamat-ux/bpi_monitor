@@ -27,6 +27,8 @@
   main{padding:12px 12px calc(env(safe-area-inset-bottom) + 76px)}
   .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:12px}
   .card h2{font-size:15px;margin:0 0 10px}
+  #rtTop{position:sticky;top:var(--hdrH,52px);z-index:4;box-shadow:0 4px 10px rgba(0,0,0,.08)}   /* スクロールしても上に残す */
+  #rtTop h2{margin-bottom:6px}
   .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
   button{font:inherit;border:1px solid var(--accent);background:var(--accent);color:#fff;border-radius:9px;
     padding:9px 14px;min-height:40px;cursor:pointer}
@@ -104,8 +106,8 @@
   .g-sel{position:absolute;z-index:4;pointer-events:none;background:rgba(15,110,110,.12);border-left:1px solid #0f6e6e;border-right:1px solid #0f6e6e}
   .g-sel.out{background:rgba(217,83,79,.10);border-color:#d9534f}
   .g-area{position:absolute;z-index:4;touch-action:pan-y;-webkit-touch-callout:none}
-  .g-axis{position:absolute;z-index:4;touch-action:none}.plot.rt{height:260px}
-  @media (max-width:600px){.plot{height:300px}.plot.rt{height:230px}.leg{gap:5px}.leg button{font-size:10.5px;gap:2px}.leg i{width:7px;height:7px}.leg i.line{width:10px}}
+  .g-axis{position:absolute;z-index:4;touch-action:none}.plot.rt{height:221px}
+  @media (max-width:600px){.plot{height:300px}.plot.rt{height:196px}.leg{gap:5px}.leg button{font-size:10.5px;gap:2px}.leg i{width:7px;height:7px}.leg i.line{width:10px}}
 </style>
 </head>
 <body>
@@ -171,16 +173,16 @@
     <h2>本体のデータ取得と削除</h2>
     <div class="row" style="flex-wrap:nowrap">
       <button id="btnDownload" disabled style="flex:1 1 auto">データを取得</button>
-      <button class="sec" id="btnImport" type="button" style="flex:none">CSV読込</button>
       <button class="sec" id="btnExport" style="flex:none">CSV保存</button>
+      <button class="sec" id="btnImport" type="button" style="flex:none;min-height:32px;padding:4px 8px;font-size:12px">CSV読込</button>
       <input type="file" id="fileImport" accept=".csv,text/csv" hidden>
     </div>
     <div class="progress"><div id="dlBar"></div></div>
     <div id="dlStatus" class="muted"></div>
     <p class="hint">取得するときは本体を BLE モードで接続してください。取得の開始時に本体の時刻をスマホの時刻に合わせます。「CSV読込」は以前に保存した CSV をアプリに読み込みます。「CSV保存」はアプリにある記録を CSV に保存します。</p>
-    <div class="row" style="margin-top:10px;justify-content:space-between">
-      <button class="danger" id="btnEraseDevice" disabled>本体のデータを一括削除</button>
-      <button class="danger" id="btnClearLocal">アプリ内の記録を消去</button>
+    <div class="row" style="margin-top:10px;justify-content:space-between;flex-wrap:nowrap;gap:6px">
+      <button class="danger" id="btnEraseDevice" disabled style="font-size:12.5px;padding:6px 8px;white-space:nowrap">本体のデータを一括削除</button>
+      <button class="danger" id="btnClearLocal" style="font-size:12.5px;padding:6px 8px;white-space:nowrap">アプリ内の記録を消去</button>
     </div>
     <div id="eraseStatus" class="muted"></div>
     <p class="hint">「本体のデータを一括削除」は本体に保存されている記録をすべて削除します。元に戻せないので、先に「データを取得」してから使ってください。「アプリ内の記録を消去」はアプリに読み込んだ記録だけを消します（本体の記録は消えません）。</p>
@@ -223,15 +225,19 @@
 
 <!-- ============ リアルタイム ============ -->
 <section class="page" id="p-rt">
-  <div class="card">
+  <div class="card" id="rtTop">
     <h2>リアルタイム測定</h2>
-    <div class="row">
+    <div class="row" style="flex-wrap:nowrap;gap:6px">
       <button id="btnRtStart" disabled>開始</button>
       <button class="sec" id="btnRtStop" disabled>停止</button>
+      <span style="margin-left:auto;display:inline-flex;gap:4px;align-items:center;flex:none">
+        <button class="sec" id="btnRawStart" disabled style="font-size:12px;padding:4px 8px;min-height:34px">生波形 開始</button>
+        <button class="sec" id="btnRawStop" disabled style="font-size:12px;padding:4px 8px;min-height:34px">停止</button>
+      </span>
     </div>
     <p class="hint">本体がリアルタイムモードに入り、1 回の解析ごと（数秒ごと）に結果が届きます。電池が 10% 未満になると本体側で停止します。</p>
-    <div class="kpis" style="margin-top:8px;grid-template-columns:repeat(4,1fr)">
-      <div class="kpi"><div class="v" id="rSbp">–</div><div class="l">SBP（計算）</div></div>
+    <div class="kpis slim" style="margin-top:8px;grid-template-columns:repeat(4,1fr)">
+      <div class="kpi"><div class="v" id="rSbp">–</div><div class="l">SBP</div></div>
       <div class="kpi"><div class="v" id="rBpn">–</div><div class="l">BPN</div></div>
       <div class="kpi"><div class="v" id="rHr">–</div><div class="l">HR</div></div>
       <div class="kpi"><div class="v" id="rN">0</div><div class="l">受信数</div></div>
@@ -239,7 +245,7 @@
   </div>
   <div class="card">
     <h2>脈波の形（最新の解析結果から描画）</h2>
-    <div class="chartwrap" style="width:70%;margin:0 auto"><canvas id="chPulse" height="119"></canvas></div>
+    <div class="chartwrap" style="width:55%;margin:0 auto"><canvas id="chPulse" height="94"></canvas></div>
     <p class="hint">谷（min）→ 1 つ目の山（max、tmax1）→ 2 つ目の山（max2、tmax2）を結んだ模式図です。生の波形は下の「生波形」で見られます。</p>
   </div>
   <div class="card">
@@ -254,12 +260,8 @@
   </div>
   <div class="card">
     <h2>生波形（デバッグ機能）</h2>
-    <div class="row">
-      <button class="sec" id="btnRawStart" disabled>開始</button>
-      <button class="sec" id="btnRawStop" disabled>停止</button>
-      <span class="muted" id="rawRate"></span>
-    </div>
-    <p class="hint">本体のデバッグ機能（PPG の AD 値を BLE で送る）を使います。ファーム Ver4.12 以降は 100 点/秒で届き、直近の約 5 秒を表示します。グラフの上で 2 本指のピンチ（パソコンはホイール）で表示する時間の幅を 1〜30 秒に変えられます（「幅5秒」で 5 秒に戻ります）。グラフをタップ（クリック）すると一時停止し、横にスワイプ（ドラッグ）すると最大 60 秒前までさかのぼれます。もう一度タップで再開します。「CSV保存」で、今グラフに出ている範囲の波形（時刻・経過秒・AD 値）を CSV に保存します。Ver4.11 以前のファームは約 2 分に 1 点しか届きません。<br>ファーム Ver4.13 以降は、リアルタイムの表示中も生波形を ON／OFF できます（OFF のときは本体は生波形を送らないので、消費電力は増えません）。Ver4.12 以前は同時に動かせないため、生波形を始めるとリアルタイムは自動で止まります。</p>
+    <div class="muted" id="rawRate"></div>
+    <p class="hint">生波形の開始・停止は、上の「リアルタイム測定」の右側にある「生波形 開始」「停止」で行います。本体のデバッグ機能（PPG の AD 値を BLE で送る）を使います。ファーム Ver4.12 以降は 100 点/秒で届き、直近の約 5 秒を表示します。グラフの上で 2 本指のピンチ（パソコンはホイール）で表示する時間の幅を 1〜30 秒に変えられます（「幅5秒」で 5 秒に戻ります）。グラフをタップ（クリック）すると一時停止し、横にスワイプ（ドラッグ）すると最大 60 秒前までさかのぼれます。もう一度タップで再開します。「CSV保存」で、今グラフに出ている範囲の波形（時刻・経過秒・AD 値）を CSV に保存します。Ver4.11 以前のファームは約 2 分に 1 点しか届きません。<br>ファーム Ver4.13 以降は、リアルタイムの表示中も生波形を ON／OFF できます（OFF のときは本体は生波形を送らないので、消費電力は増えません）。Ver4.12 以前は同時に動かせないため、生波形を始めるとリアルタイムは自動で止まります。</p>
     <div class="row" style="justify-content:space-between;margin-top:6px;flex-wrap:nowrap"><span class="muted" id="rawWin" style="flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px"></span><span class="row" style="gap:6px;flex:none;flex-wrap:nowrap"><button class="sec" id="btnRawCsv" style="min-height:30px;padding:4px 10px;font-size:12px">CSV保存</button><button class="sec" id="btnRawWinReset" style="min-height:30px;padding:4px 10px;font-size:12px">幅5秒</button></span></div>
     <div class="chartwrap"><canvas id="chRaw" height="170" style="touch-action:pan-y"></canvas></div>
   </div>
@@ -597,6 +599,26 @@ if (typeof document !== 'undefined') (function app() {
     if (b.dataset.p === 'p-rt') { drawRt(); drawPulse(); drawRaw(); }
     window.scrollTo(0, 0);
   });
+  // グラフ以外の所を左右にスワイプすると、接続 → データ → リアルタイム → 設定 の順に画面を移る
+  // （左へスワイプ＝次の画面、右へスワイプ＝前の画面。グラフ・表・入力欄・ボタンの上では移らない）
+  (function () {
+    const SKIP = '.plot, canvas, .chartwrap, .tablewrap, input, select, textarea, button, .leg, .seg, .stepper';
+    let sx = 0, sy = 0, st = 0, ok = false;
+    const main = document.querySelector('main');
+    main.addEventListener('touchstart', (e) => {
+      ok = e.touches.length === 1 && !e.target.closest(SKIP);
+      if (!ok) return;
+      sx = e.touches[0].clientX; sy = e.touches[0].clientY; st = Date.now();
+    }, {passive: true});
+    main.addEventListener('touchend', (e) => {
+      if (!ok) return; ok = false;
+      const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+      if (Date.now() - st > 700 || Math.abs(dx) < 70 || Math.abs(dx) < Math.abs(dy) * 1.8) return;   // 横にはっきり速く動かしたときだけ
+      const btns = [...document.querySelectorAll('nav button')], i = btns.findIndex(x => x.classList.contains('act'));
+      const j = i + (dx < 0 ? 1 : -1);
+      if (j >= 0 && j < btns.length) btns[j].click();
+    }, {passive: true});
+  })();
 
   // ---------------- BLE ----------------
   const hasBle = !!(navigator.bluetooth && navigator.bluetooth.requestDevice);
@@ -1473,6 +1495,10 @@ if (typeof document !== 'undefined') (function app() {
   // 別のアプリに切り替えると Wake Lock は外れるので、戻ってきたら付け直す
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { awake.on = false; updateAwake(); } });
 
+  // 上に固定するリアルタイムのカードを、見出し（header）のすぐ下に置くため、header の高さを CSS に渡す
+  function setHdrH() { const h = document.querySelector('header'); if (h) document.documentElement.style.setProperty('--hdrH', h.offsetHeight + 'px'); }
+  setHdrH(); window.addEventListener('resize', setHdrH);
+
   // ---------------- 設定 ----------------
   // ◀ ▶ で 1 単位ずつ増減する項目（単位, 下限, 上限）。入力欄をタップして直接入力もそのままできる
   const STEPS = {
@@ -1486,7 +1512,7 @@ if (typeof document !== 'undefined') (function app() {
     const st = STEPS[p.key];
     const input = `<input type="number" inputmode="decimal" step="any" id="f_${p.key}">`;
     l.innerHTML = `<span>${p.label}</span>` +
-      (st ? `<span class="stepper"><button type="button" class="stp" data-d="-1" aria-label="減らす">◀</button>${input}<button type="button" class="stp" data-d="1" aria-label="増やす">▶</button></span>` : input) +
+      (st ? `<span class="stepper">${input}<button type="button" class="stp" data-d="-1" aria-label="減らす">◀</button><button type="button" class="stp" data-d="1" aria-label="増やす">▶</button></span>` : input) +
       `<span class="st" id="st_${p.key}"></span>`;
     host.appendChild(l);
     if (!st) return;
