@@ -1,6 +1,6 @@
-# BPIモニタ（Web版・お試し）
+# BPIモニター（Web版・お試し）
 
-BPIモニタ本体（B704PPG）と Web Bluetooth で接続し、記録の取得・リアルタイム表示・設定送信を行う Web アプリです。
+BPIモニター本体（B704PPG）と Web Bluetooth で接続し、記録の取得・リアルタイム表示・設定送信を行う Web アプリです。
 
 ## 公開手順（GitHub Pages）
 1. GitHub で新しいリポジトリを作る（例: `bpi-monitor`）。

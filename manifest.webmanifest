@@ -1,6 +1,6 @@
 {
-  "name": "BPIモニタ",
-  "short_name": "BPIモニタ",
+  "name": "BPIモニター",
+  "short_name": "BPIモニター",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
