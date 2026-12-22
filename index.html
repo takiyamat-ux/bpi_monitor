@@ -20,7 +20,7 @@
   html,body{margin:0;background:var(--bg);color:var(--ink);
     font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP","Yu Gothic",sans-serif;font-size:15px}
   header{position:sticky;top:0;z-index:5;background:var(--accent);color:#fff;
-    padding:calc(env(safe-area-inset-top) + 10px) 14px 10px;display:flex;align-items:center;gap:10px}
+    padding:calc(env(safe-area-inset-top) + 6px) 14px 6px;display:flex;align-items:center;gap:10px}
   header h1{font-size:17px;margin:0;flex:1}
   #connState{font-size:12px;padding:3px 8px;border-radius:10px;background:rgba(255,255,255,.18);white-space:nowrap}
   #connState.on{background:#e8f5e9;color:var(--ok)}
@@ -55,8 +55,8 @@
   .kpi{background:var(--bg);border-radius:10px;padding:8px 6px;text-align:center}
   .kpi .v{font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}
   .kpi .l{font-size:11px;color:var(--sub)}
-  .kpis.slim .kpi{padding:3px 6px;display:flex;align-items:baseline;justify-content:center;gap:6px}
-  .kpis.slim .kpi .v{font-size:18px}
+  .kpis.slim .kpi{padding:1px 6px;display:flex;align-items:baseline;justify-content:center;gap:6px}
+  .kpis.slim .kpi .v{font-size:17px;line-height:1.3}
   canvas{width:100%;display:block}
   .chartwrap{position:relative}
   .legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--sub);margin:4px 0 6px}
@@ -226,7 +226,6 @@
 <!-- ============ リアルタイム ============ -->
 <section class="page" id="p-rt">
   <div class="card" id="rtTop">
-    <h2>リアルタイム測定</h2>
     <div class="row" style="flex-wrap:nowrap;gap:6px">
       <button id="btnRtStart" disabled style="min-height:34px;padding:4px 14px;font-size:14px">開始</button>
       <button class="sec" id="btnRtStop" disabled style="min-height:34px;padding:4px 14px;font-size:14px">停止</button>
@@ -1358,7 +1357,7 @@ if (typeof document !== 'undefined') (function app() {
     const sbp = BPI.calcSbp(p.bpn, BPI.calcVb(p.max, p.min), p.hr, settings);
     $('rSbp').textContent = p.bpn ? sbp : '–'; $('rHr').textContent = p.hr || '–'; $('rBpn').textContent = p.bpn;
     $('rN').textContent = rt.list.length;
-    if (rt.running) {
+    if (!(rt.stopAt && Date.now() - rt.stopAt < 4000 && !rt.running)) {
       if (p.bpn > 0) { avg.nb++; avg.sbp += sbp; avg.bpn += p.bpn; }
       if (p.hr > 0) { avg.nh++; avg.hr += p.hr; }
       showAvg();
