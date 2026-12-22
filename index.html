@@ -27,6 +27,7 @@
   main{padding:6px 6px calc(env(safe-area-inset-bottom) + 70px)}
   .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:6px}
   .card h2{font-size:15px;margin:0 0 6px}
+  .infobtns{flex-wrap:nowrap;gap:5px}.infobtns button{flex:1 1 0;min-width:0;padding:8px 2px;font-size:13px;white-space:nowrap}   /* 4 つのボタンを 1 行に */
   #rtTop h2{margin-bottom:6px}
   .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
   button{font:inherit;border:1px solid var(--accent);background:var(--accent);color:#fff;border-radius:9px;
@@ -105,8 +106,8 @@
   .g-sel{position:absolute;z-index:4;pointer-events:none;background:rgba(15,110,110,.12);border-left:1px solid #0f6e6e;border-right:1px solid #0f6e6e}
   .g-sel.out{background:rgba(217,83,79,.10);border-color:#d9534f}
   .g-area{position:absolute;z-index:4;touch-action:pan-y;-webkit-touch-callout:none}
-  .g-axis{position:absolute;z-index:4;touch-action:none}.plot.rt{height:195px}
-  @media (max-width:600px){.plot{height:300px}.plot.rt{height:170px}.leg{gap:5px}.leg button{font-size:10.5px;gap:2px}.leg i{width:7px;height:7px}.leg i.line{width:10px}}
+  .g-axis{position:absolute;z-index:4;touch-action:none}.plot.rt{height:225px}
+  @media (max-width:600px){.plot{height:300px}.plot.rt{height:200px}.leg{gap:5px}.leg button{font-size:10.5px;gap:2px}.leg i{width:7px;height:7px}.leg i.line{width:10px}}
 </style>
 </head>
 <body>
@@ -145,7 +146,7 @@
   </div>
   <div class="card">
     <h2>本体の情報</h2>
-    <div class="row">
+    <div class="row infobtns">
       <button class="sec" id="btnBat" disabled>電池残量</button>
       <button class="sec" id="btnCount" disabled>記録件数</button>
       <button class="sec" id="btnHealth" disabled>本体の時刻</button>
@@ -254,10 +255,9 @@
     <p class="hint">谷（min）→ 1 つ目の山（max、tmax1）→ 2 つ目の山（max2、tmax2）を結んだ模式図です。「生波形 開始」を押すと、この場所に生波形を表示します（「停止」で元に戻ります）。</p>
   </div>
   <div class="card" id="rawCard" hidden>
-    <h2>生波形（デバッグ機能）</h2>
-    <div class="muted" id="rawRate"></div>
+    <div class="row" style="justify-content:space-between;flex-wrap:nowrap;margin-bottom:2px"><h2 style="margin:0;white-space:nowrap">生波形（デバッグ機能）</h2><span class="row" style="gap:6px;flex:none;flex-wrap:nowrap"><button class="sec" id="btnRawCsv" style="min-height:30px;padding:4px 10px;font-size:12px">CSV保存</button><button class="sec" id="btnRawWinReset" style="min-height:30px;padding:4px 10px;font-size:12px">幅5秒</button></span></div>
+    <div class="row" style="flex-wrap:nowrap;gap:8px;font-size:12px"><span class="muted" id="rawRate" style="flex:none;white-space:nowrap"></span><span class="muted" id="rawWin" style="flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px"></span></div>
     <p class="hint">生波形の開始・停止は、上の「リアルタイム測定」の右側にある「生波形 開始」「停止」で行います。本体のデバッグ機能（PPG の AD 値を BLE で送る）を使います。ファーム Ver4.12 以降は 100 点/秒で届き、直近の約 5 秒を表示します。グラフの上で 2 本指のピンチ（パソコンはホイール）で表示する時間の幅を 1〜30 秒に変えられます（「幅5秒」で 5 秒に戻ります）。グラフをタップ（クリック）すると一時停止し、横にスワイプ（ドラッグ）すると最大 60 秒前までさかのぼれます。もう一度タップで再開します。「CSV保存」で、今グラフに出ている範囲の波形（時刻・経過秒・AD 値）を CSV に保存します。Ver4.11 以前のファームは約 2 分に 1 点しか届きません。<br>ファーム Ver4.13 以降は、リアルタイムの表示中も生波形を ON／OFF できます（OFF のときは本体は生波形を送らないので、消費電力は増えません）。Ver4.12 以前は同時に動かせないため、生波形を始めるとリアルタイムは自動で止まります。</p>
-    <div class="row" style="justify-content:space-between;margin-top:6px;flex-wrap:nowrap"><span class="muted" id="rawWin" style="flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px"></span><span class="row" style="gap:6px;flex:none;flex-wrap:nowrap"><button class="sec" id="btnRawCsv" style="min-height:30px;padding:4px 10px;font-size:12px">CSV保存</button><button class="sec" id="btnRawWinReset" style="min-height:30px;padding:4px 10px;font-size:12px">幅5秒</button></span></div>
     <div class="chartwrap"><canvas id="chRaw" height="140" style="touch-action:pan-y"></canvas></div>
   </div>
   <div class="card">
