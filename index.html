@@ -38,6 +38,7 @@
   /* 説明文はヘルプ（？）を押したときだけ表示 */
   body:not(.help) .hint{display:none}
   body.help .hint{background:#eef7f7;border-left:3px solid var(--accent);border-radius:6px;padding:6px 9px}
+  #awake{font-size:11px;padding:3px 7px;border-radius:10px;background:#fff3c4;color:#7a5b00;white-space:nowrap}
   #btnHelp{flex:none;min-height:30px;width:30px;padding:0;border-radius:50%;border:1.5px solid rgba(255,255,255,.75);background:transparent;color:#fff;font-weight:700;font-size:15px;line-height:1}
   #btnHelp[aria-pressed=true]{background:#fff;color:var(--accent);border-color:#fff}
   .warnbox{background:#fff7e6;border:1px solid #f0d199;color:#6b4a00;border-radius:9px;padding:9px 11px;font-size:13px;line-height:1.6}
@@ -97,6 +98,7 @@
 <header>
   <h1>BPIモニタ</h1>
   <button id="btnHelp" type="button" aria-pressed="false" title="説明を表示" aria-label="ヘルプ（説明の表示・非表示）">?</button>
+  <span id="awake" hidden title="通信中は画面が消えないようにしています">画面ON</span>
   <span id="connState">未接続</span>
 </header>
 
@@ -246,8 +248,9 @@
       <button class="sec" id="btnRawStop" disabled>停止</button>
       <span class="muted" id="rawRate"></span>
     </div>
-    <p class="hint">本体のデバッグ機能（PPG の AD 値を BLE で送る）を使います。ファーム Ver4.12 以降は 100 点/秒で届き、直近の約 5 秒を表示します。Ver4.11 以前のファームは約 2 分に 1 点しか届きません。<br>ファーム Ver4.13 以降は、リアルタイムの表示中も生波形を ON／OFF できます（OFF のときは本体は生波形を送らないので、消費電力は増えません）。Ver4.12 以前は同時に動かせないため、生波形を始めるとリアルタイムは自動で止まります。</p>
-    <div class="chartwrap"><canvas id="chRaw" height="170"></canvas></div>
+    <p class="hint">本体のデバッグ機能（PPG の AD 値を BLE で送る）を使います。ファーム Ver4.12 以降は 100 点/秒で届き、直近の約 5 秒を表示します。グラフの上で 2 本指のピンチ（パソコンはホイール）で表示する時間の幅を 1〜30 秒に変えられます。ダブルタップ（ダブルクリック）で 5 秒に戻ります。Ver4.11 以前のファームは約 2 分に 1 点しか届きません。<br>ファーム Ver4.13 以降は、リアルタイムの表示中も生波形を ON／OFF できます（OFF のときは本体は生波形を送らないので、消費電力は増えません）。Ver4.12 以前は同時に動かせないため、生波形を始めるとリアルタイムは自動で止まります。</p>
+    <div class="row" style="justify-content:space-between;margin-top:6px"><span class="muted" id="rawWin"></span><button class="sec" id="btnRawWinReset" style="min-height:30px;padding:4px 10px;font-size:12px">5 秒に戻す</button></div>
+    <div class="chartwrap"><canvas id="chRaw" height="170" style="touch-action:pan-y"></canvas></div>
   </div>
 </section>
 
@@ -734,6 +737,7 @@ if (typeof document !== 'undefined') (function app() {
   $('btnDownload').onclick = async () => {
     if (!connected()) return;
     Object.assign(dl, {active:true, list:[], raws:[], crcNg:0, expected:null});
+    updateAwake();
     $('dlBar').style.width = '0';
     $('dlStatus').textContent = '記録件数を確認しています…';
     $('btnDownload').disabled = true;
@@ -773,6 +777,7 @@ if (typeof document !== 'undefined') (function app() {
     clearTimeout(dl.timer);
     if (!dl.active) return;
     dl.active = false;
+    updateAwake();
     const id = dev ? dev.id : '';
     const added = mergeRecords(dl.list.map(p => {
       const r = Object.assign({}, p.rec, {deviceId: id, timeFix: 0, dbp: 0});
@@ -1200,6 +1205,7 @@ if (typeof document !== 'undefined') (function app() {
     const c = connected();
     $('btnRtStart').disabled = !c || rt.running; $('btnRtStop').disabled = !c || !rt.running;
     $('btnRawStart').disabled = !c || raw.running; $('btnRawStop').disabled = !c || !raw.running;
+    updateAwake();
   }
   // 生波形とリアルタイム:
   //  ・ファーム Ver4.13 以降: リアルタイム中でも生波形を ON（C2 00）／OFF（C2 FF）できる。OFF のときは本体は生波形を送らない
@@ -1297,11 +1303,75 @@ if (typeof document !== 'undefined') (function app() {
     if (!raw.pk) log(`生波形を受信しました（1 回に ${vs.length} 点${vs.length > 1 ? '・ファーム Ver4.12 以降の形' : '・旧ファームの形（約 2 分に 1 点）'}）`);
     raw.pk = (raw.pk || 0) + 1;
     for (const v of vs) { raw.n++; raw.pts.push([raw.n, v]); }   // 横軸はサンプル番号
-    while (raw.pts.length > 500) raw.pts.shift();                 // 100Hz なら約 5 秒分
+    if (raw.pts.length > 3600) raw.pts.splice(0, raw.pts.length - 3000);   // 100Hz で最大 30 秒分を持つ
     const sec = (Date.now() - raw.t0) / 1000; if (sec > 1) $('rawRate').textContent = `約 ${(raw.n / sec).toFixed(1)} 点/秒`;
     if (!rawDrawPending) { rawDrawPending = true; requestAnimationFrame(() => { rawDrawPending = false; drawRaw(); }); }
   }
-  function drawRaw() { drawChart($('chRaw'), [{color: css('--s1'), pts: raw.pts}], {gapMs: Infinity}); }
+  // 生波形の表示幅（点の数。100Hz なら 100 点 = 1 秒）。ピンチ・ホイールで 1〜30 秒に変える。前回の幅を覚える
+  const RAW_HZ = 100, RAW_WIN_DEF = 500, RAW_WIN_MIN = 100, RAW_WIN_MAX = 3000;
+  raw.win = Math.min(RAW_WIN_MAX, Math.max(RAW_WIN_MIN, +load('bpi_rawwin_v1', RAW_WIN_DEF) || RAW_WIN_DEF));
+  function drawRaw() {
+    $('rawWin').textContent = `表示幅 ${(raw.win / RAW_HZ).toFixed(raw.win < 1000 ? 1 : 0)} 秒`;
+    drawChart($('chRaw'), [{color: css('--s1'), pts: raw.pts.slice(-Math.round(raw.win))}], {gapMs: Infinity});
+  }
+  function setRawWin(w, keep) {
+    raw.win = Math.min(RAW_WIN_MAX, Math.max(RAW_WIN_MIN, w));
+    if (!keep) save('bpi_rawwin_v1', Math.round(raw.win));
+    if (!rawDrawPending) { rawDrawPending = true; requestAnimationFrame(() => { rawDrawPending = false; drawRaw(); }); }
+  }
+  {
+    const cv = $('chRaw'); let pz = null, lastTap = 0;
+    const dist = (t) => Math.abs(t[0].clientX - t[1].clientX) || 1;
+    cv.addEventListener('touchstart', (e) => {
+      if (e.touches.length === 2) { e.preventDefault(); pz = {d0: dist(e.touches), w0: raw.win}; return; }
+      if (e.touches.length === 1) { const now = Date.now(); if (now - lastTap < 350) { e.preventDefault(); lastTap = 0; setRawWin(RAW_WIN_DEF); } else lastTap = now; }
+    }, {passive: false});
+    cv.addEventListener('touchmove', (e) => {
+      if (!pz || e.touches.length !== 2) return;
+      e.preventDefault();
+      setRawWin(pz.w0 * pz.d0 / dist(e.touches), true);   // 指を広げる＝拡大（表示幅を短く）
+    }, {passive: false});
+    cv.addEventListener('touchend', (e) => { if (pz && e.touches.length < 2) { pz = null; save('bpi_rawwin_v1', Math.round(raw.win)); } });
+    cv.addEventListener('wheel', (e) => { e.preventDefault(); setRawWin(raw.win * Math.exp((e.deltaY || 0) * 0.002)); }, {passive: false});
+    cv.addEventListener('dblclick', () => setRawWin(RAW_WIN_DEF));
+    $('btnRawWinReset').onclick = () => setRawWin(RAW_WIN_DEF);
+  }
+
+  // ---------------- 画面のスリープ防止 ----------------
+  // リアルタイム・生波形・データ取得のどれかが動いている間だけ、画面が消えないようにする（終わったら元に戻す）
+  // ブラウザの Wake Lock が使えればそれを使い、使えなければ（古い iPhone など）音なしの小さな動画をくり返し再生する
+  var awake = {lock: null, video: null, on: false};   // var: 初期化前に呼ばれても止まらないように（下の updateAwake で確認）
+  var NOSLEEP_MP4 = 'data:video/mp4;base64,AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAMpbW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAAB9AAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgAAAlN0cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAB9AAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAABAAAAAQAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAAfQAAAAAAABAAAAAAHLbWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAABAAAAAgABVxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAABdm1pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAATZzdGJsAAAAtnN0c2QAAAAAAAAAAQAAAKZhdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAABAAEABIAAAASAAAAAAAAAABFUxhdmM2MC4zMS4xMDIgbGlieDI2NAAAAAAAAAAAAAAAGP//AAAALGF2Y0MBQsAK/+EAFWdCwAraewEQAAADABAAAAMAIPEiagEABGjOPIAAAAAQcGFzcAAAAAEAAAABAAAAFGJ0cnQAAAAAAAAKdAAACnQAAAAYc3R0cwAAAAAAAAABAAAAAgAAQAAAAAAUc3RzcwAAAAAAAAABAAAAAQAAABxzdHNjAAAAAAAAAAEAAAABAAAAAgAAAAEAAAAcc3RzegAAAAAAAAAAAAAAAgAAApMAAAAKAAAAFHN0Y28AAAAAAAAAAQAAA1kAAABidWR0YQAAAFptZXRhAAAAAAAAACFoZGxyAAAAAAAAAABtZGlyYXBwbAAAAAAAAAAAAAAAAC1pbHN0AAAAJal0b28AAAAdZGF0YQAAAAEAAAAATGF2ZjYwLjE2LjEwMAAAAAhmcmVlAAACpW1kYXQAAAJ8BgX//3jcRem95tlIt5Ys2CDZI+7veDI2NCAtIGNvcmUgMTY0IHIzMTA4IDMxZTE5ZjkgLSBILjI2NC9NUEVHLTQgQVZDIGNvZGVjIC0gQ29weWxlZnQgMjAwMy0yMDIzIC0gaHR0cDovL3d3dy52aWRlb2xhbi5vcmcveDI2NC5odG1sIC0gb3B0aW9uczogY2FiYWM9MCByZWY9MSBkZWJsb2NrPTE6LTM6LTMgYW5hbHlzZT0weDE6MHgxIG1lPWhleCBzdWJtZT0yIHBzeT0xIHBzeV9yZD0yLjAwOjAuNzAgbWl4ZWRfcmVmPTAgbWVfcmFuZ2U9MTYgY2hyb21hX21lPTEgdHJlbGxpcz0wIDh4OGRjdD0wIGNxbT0wIGRlYWR6b25lPTIxLDExIGZhc3RfcHNraXA9MSBjaHJvbWFfcXBfb2Zmc2V0PTAgdGhyZWFkcz0xIGxvb2thaGVhZF90aHJlYWRzPTEgc2xpY2VkX3RocmVhZHM9MCBucj0wIGRlY2ltYXRlPTEgaW50ZXJsYWNlZD0wIGJsdXJheV9jb21wYXQ9MCBzdGl0Y2hhYmxlPTEgY29uc3RyYWluZWRfaW50cmE9MCBiZnJhbWVzPTAgd2VpZ2h0cD0wIGtleWludD0yNTAga2V5aW50X21pbj0xIHNjZW5lY3V0PTQwIGludHJhX3JlZnJlc2g9MCByY19sb29rYWhlYWQ9MTAgcmM9Y3JmIG1idHJlZT0xIGNyZj0yMy4wIHFjb21wPTAuNjAgcXBtaW49MCBxcG1heD02OSBxcHN0ZXA9NCBpcF9yYXRpbz0xLjQwIGFxPTE6MS4yMACAAAAAD2WIhAazn///D0UAAVefgAAAAAZBmiAaznU=';
+  function needAwake() { return connected() && (rt.running || raw.running || dl.active); }
+  async function updateAwake() {
+    if (!awake) return;
+    const need = needAwake();
+    if (need === awake.on && (!need || awake.lock || (awake.video && !awake.video.paused))) return;
+    awake.on = need;
+    $('awake').hidden = !need;
+    if (need) {
+      try {
+        if ('wakeLock' in navigator) {
+          if (!awake.lock) { awake.lock = await navigator.wakeLock.request('screen'); awake.lock.addEventListener('release', () => { awake.lock = null; }); log('画面のスリープを止めました（Wake Lock）'); }
+          return;
+        }
+      } catch (e) { log('Wake Lock が使えません（' + (e.message || e.name) + '）。動画の方法で画面のスリープを止めます'); }
+      try {
+        if (!awake.video) {
+          const v = document.createElement('video');
+          v.setAttribute('playsinline', ''); v.setAttribute('muted', ''); v.muted = true; v.loop = true; v.src = NOSLEEP_MP4;
+          v.style.cssText = 'position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;left:0;top:0';
+          document.body.appendChild(v); awake.video = v;
+        }
+        await awake.video.play();
+      } catch (e) { log('画面のスリープを止められませんでした（' + (e.message || e.name) + '）'); }
+    } else {
+      try { if (awake.lock) { await awake.lock.release(); awake.lock = null; } } catch (e) { awake.lock = null; }
+      if (awake.video) awake.video.pause();
+    }
+  }
+  // 別のアプリに切り替えると Wake Lock は外れるので、戻ってきたら付け直す
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { awake.on = false; updateAwake(); } });
 
   // ---------------- 設定 ----------------
   function field(p, host) {
