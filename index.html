@@ -676,6 +676,7 @@ if (typeof document !== 'undefined') (function app() {
       setConn('接続中', true);
       $('devInfo').textContent = `接続先: ${dev.name || '(名前なし)'}　ID: ${dev.id}`;
       log('接続しました ' + (dev.name || '') + ' ' + dev.id);
+      raw.rtOk = undefined;   // ファームが変わっているかもしれないので、リアルタイムと生波形を同時に送れるかは接続ごとに確かめ直す
       send(BPI.cmd.battery(), '電池残量');
     } catch (e) {
       log('接続エラー: ' + e.name + ' / ' + e.message);
@@ -803,7 +804,8 @@ if (typeof document !== 'undefined') (function app() {
     const blob = new Blob([csv], {type: 'text/csv'});
     const file = new File([blob], name, {type: 'text/csv'});
     if (navigator.canShare && navigator.canShare({files: [file]}) && /iPhone|iPad|Android/i.test(navigator.userAgent)) {
-      navigator.share({files: [file], title: name}).catch(() => downloadBlob(blob, name));
+      // ファイルだけを渡す（title や text を付けると、iPhone の「ファイルに保存」でその文字が別の .txt として一緒に保存される）
+      navigator.share({files: [file]}).catch((e) => { if (e && e.name !== 'AbortError') downloadBlob(blob, name); });   // 共有をキャンセルしたときは何もしない
     } else downloadBlob(blob, name);
   };
   function downloadBlob(blob, name) {
