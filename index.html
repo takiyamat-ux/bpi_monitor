@@ -246,7 +246,7 @@
       <button class="sec" id="btnRawStop" disabled>停止</button>
       <span class="muted" id="rawRate"></span>
     </div>
-    <p class="hint">本体のデバッグ機能（PPG の AD 値を BLE で送る）を使います。ファーム Ver4.12 以降は 100 点/秒で届き、直近の約 5 秒を表示します。Ver4.11 以前のファームは約 2 分に 1 点しか届きません。</p>
+    <p class="hint">本体のデバッグ機能（PPG の AD 値を BLE で送る）を使います。ファーム Ver4.12 以降は 100 点/秒で届き、直近の約 5 秒を表示します。Ver4.11 以前のファームは約 2 分に 1 点しか届きません。<br>本体はリアルタイムと生波形を同時には動かせないため、どちらかを始めると、もう一方は自動で止まります。</p>
     <div class="chartwrap"><canvas id="chRaw" height="170"></canvas></div>
   </div>
 </section>
@@ -443,6 +443,7 @@ const BPI = (() => {
       return {type:'raw', ok, v:vs[0], vs};
     }
     if (t === 0xC6 && b[1] === 0xFF && b.length <= 4) return {type:'eraseAck', ok:true};
+    if (t === 0xC2 && b[1] === 0xFF && b.length <= 4) return {type:'rawStopAck', ok:true};   // 生波形の停止の応答（ファームの CRC が合わないので見ない）
     if (t === 0xC6 && b.length === 5) return {type: b[1] === 0x01 ? 'count' : 'usage', ok, v:be16(b,2)};
     if (t === 0xCA && b.length === 3) return {type:'battery', ok, v:b[1]};
     if (t >= 0xA0 && t <= 0xAF && b.length === 3) return {type:'ack', ok, code:t, result:b[1]};
@@ -716,6 +717,7 @@ if (typeof document !== 'undefined') (function app() {
       case 'health': { const d = p.date; $('kTime').textContent = `${d[0] + 1900}/${d[1]}/${d[2]} ${d[3]}:${String(d[4]).padStart(2,'0')}`; break; }
       case 'ack': onAck(p); break;
       case 'eraseAck': onEraseAck(); break;
+      case 'rawStopAck': break;
     }
   }
 
@@ -1197,11 +1199,26 @@ if (typeof document !== 'undefined') (function app() {
     $('btnRtStart').disabled = !c || rt.running; $('btnRtStop').disabled = !c || !rt.running;
     $('btnRawStart').disabled = !c || raw.running; $('btnRawStop').disabled = !c || !raw.running;
   }
-  $('btnRtStart').onclick = async () => { rt.list = []; $('rN').textContent = 0; rt.running = true; updateRtButtons(); await send(BPI.cmd.enterRt(), 'リアルタイム開始'); };
-  $('btnRtStop').onclick = async () => { rt.running = false; updateRtButtons(); await send(BPI.cmd.exitRt(), 'リアルタイム停止'); };
+  // 本体は「リアルタイム」と「生波形」を同時には動かせない（生波形は BLE モード＝接続待ちのときだけ始められる）。
+  // どちらかを始めるときは、もう一方を自動で止めてから始める
+  const wait = (ms) => new Promise(r => setTimeout(r, ms));
+  const rtActive = () => rt.running || (rt.list.length && Date.now() - rt.list[rt.list.length - 1].t < 6000);
+  async function stopRt(reason) {
+    rt.running = false; rt.stopAt = Date.now(); updateRtButtons();
+    await send(BPI.cmd.exitRt(), 'リアルタイム停止' + (reason ? '（' + reason + '）' : ''));
+  }
+  async function stopRaw(reason) {
+    raw.running = false; updateRtButtons();
+    await send(BPI.cmd.rawStop(), '生波形 停止' + (reason ? '（' + reason + '）' : ''));
+  }
+  $('btnRtStart').onclick = async () => {
+    if (raw.running) { await stopRaw('リアルタイムを始めるため'); await wait(500); }
+    rt.list = []; $('rN').textContent = 0; rt.running = true; updateRtButtons(); await send(BPI.cmd.enterRt(), 'リアルタイム開始');
+  };
+  $('btnRtStop').onclick = () => stopRt();
   function onRt(p) {
     rt.last = p; rt.list.push(Object.assign({t: Date.now()}, p)); if (rt.list.length > 120) rt.list.shift();
-    if (!rt.running) { rt.running = true; updateRtButtons(); }
+    if (!rt.running && !(rt.stopAt && Date.now() - rt.stopAt < 4000)) { rt.running = true; updateRtButtons(); }   // 止めた直後に遅れて届いた分では「動作中」に戻さない
     const sbp = BPI.calcSbp(p.bpn, BPI.calcVb(p.max, p.min), p.hr, settings);
     $('rSbp').textContent = p.bpn ? sbp : '–'; $('rHr').textContent = p.hr || '–'; $('rBpn').textContent = p.bpn;
     $('rVb').textContent = BPI.calcVb(p.max, p.min); $('rEst').textContent = p.est; $('rN').textContent = rt.list.length;
@@ -1233,8 +1250,19 @@ if (typeof document !== 'undefined') (function app() {
     pts.push(key[key.length - 1]);
     drawChart($('chPulse'), [{color: css('--s1'), pts}], {});
   }
-  $('btnRawStart').onclick = async () => { raw.pts = []; raw.n = 0; raw.pk = 0; raw.t0 = Date.now(); raw.running = true; $('rawRate').textContent = '受信待ち…'; updateRtButtons(); await send(BPI.cmd.rawStart(), '生波形 開始'); };
-  $('btnRawStop').onclick = async () => { raw.running = false; updateRtButtons(); await send(BPI.cmd.rawStop(), '生波形 停止'); };
+  $('btnRawStart').onclick = async () => {
+    raw.pts = []; raw.n = 0; raw.pk = 0; raw.running = true; updateRtButtons();
+    if (rtActive()) {   // リアルタイムモードのままだと本体が生波形の命令を受け付けない
+      $('rawRate').textContent = 'リアルタイムを止めています…';
+      log('生波形を始めるため、先にリアルタイムを止めます');
+      await stopRt('生波形を始めるため');
+      await wait(1500);   // 本体が BLE モード（接続待ち）に戻るのを待つ
+      if (!raw.running || !connected()) return;
+    }
+    raw.t0 = Date.now(); $('rawRate').textContent = '受信待ち…';
+    await send(BPI.cmd.rawStart(), '生波形 開始');
+  };
+  $('btnRawStop').onclick = () => stopRaw();
   let rawDrawPending = false;
   function onRaw(p) {
     const vs = p.vs || [p.v];
