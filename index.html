@@ -698,6 +698,9 @@ if (typeof document !== 'undefined') (function app() {
   async function openGatt(attempt) {
     log('① GATT 接続…' + (attempt > 1 ? '（' + attempt + '回目）' : ''));
     const server = await withTimeout(dev.gatt.connect(), 15000, 'GATT 接続');
+    // パソコン（Windows）は接続直後にサービスを探すと切れることがあるので、2 回目以降は少し待つ
+    if (attempt > 1 || isPC) await new Promise(r => setTimeout(r, attempt > 1 ? 1500 : 600));
+    if (!server.connected) throw new Error('接続直後に本体側から切断されました');
     log('② サービス取得…');
     const svc = await withTimeout(server.getPrimaryService(BPI.SVC_UUID), 10000, 'サービス取得');
     // 特性は 1 つずつ探すと Bluefy で 2 つ目が返らないことがあるため、まず一覧で取る
@@ -715,6 +718,7 @@ if (typeof document !== 'undefined') (function app() {
     chNotify = pick(BPI.NOTIFY_UUID) || await withTimeout(svc.getCharacteristic(BPI.NOTIFY_UUID), 10000, '通知特性の取得');
     log('③-2 通知特性 OK');
   }
+  const isPC = !/iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
   let connecting = false;
   async function connectWith(opts) {
     connecting = true;
@@ -732,9 +736,9 @@ if (typeof document !== 'undefined') (function app() {
         } catch (e) {
           log('  失敗（' + attempt + '回目）: ' + e.message);
           try { if (dev.gatt.connected) dev.gatt.disconnect(); } catch (_) {}
-          if (attempt >= 2) throw e;
-          log('  1 秒後にやり直します');
-          await new Promise(r => setTimeout(r, 1000));
+          if (attempt >= 3) throw e;
+          log('  2 秒後にやり直します');
+          await new Promise(r => setTimeout(r, 2000));
         }
       }
       chNotify.addEventListener('characteristicvaluechanged', onNotify);
@@ -755,7 +759,11 @@ if (typeof document !== 'undefined') (function app() {
       log('接続エラー: ' + e.name + ' / ' + e.message);
       chWrite = chNotify = null;
       try { if (dev && dev.gatt.connected) dev.gatt.disconnect(); } catch (_) {}
-      if (e.name !== 'NotFoundError') log('直らないときは iPhone の「設定」→「Bluetooth」で B704PPG の「このデバイスの登録を解除」をしてから、Bluefy を終了して開き直してください');
+      if (e.name !== 'NotFoundError') {
+        log('本体が BLE モード（接続待ち）になっているか確かめてください（ノーマルモードの間は接続できないことがあります）');
+        log(isPC ? '直らないときは Windows の「設定」→「Bluetooth とデバイス」に B704PPG があれば「デバイスの削除」をし、Bluetooth を一度オフ→オンしてから、ブラウザを開き直してください'
+                 : '直らないときは iPhone の「設定」→「Bluetooth」で B704PPG の「このデバイスの登録を解除」をしてから、ブラウザを終了して開き直してください');
+      }
       if (e.name !== 'NotFoundError') toast('接続できませんでした: ' + e.message);
       setConn('未接続', false);
     } finally {
