@@ -83,6 +83,8 @@
   .stepper input::-webkit-inner-spin-button,.stepper input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
   .stp{flex:none;width:21px;min-height:0;padding:0;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--accent);font-size:12px;touch-action:manipulation;user-select:none;-webkit-user-select:none}
   .stp:active{background:var(--accent);color:#fff}
+  .pvals{display:flex;flex-direction:column;gap:1px;font-size:12px;color:var(--sub);min-width:70px}
+  .pvals div{display:flex;justify-content:space-between;gap:8px}.pvals b{font-size:16px;color:var(--ink)}
   .ledov{display:flex;align-items:center;gap:3px;flex:none;font-size:11px;color:var(--sub)}
   .ledov .stepper input{width:44px;flex:none;padding:5px 0;font-size:16px}
   .ledov .stp{width:28px;min-height:34px;font-size:14px}
@@ -260,12 +262,15 @@
     </div>
   </div>
   <div class="card" id="pulseCard">
-    <h2>脈波の形（最新の解析結果から描画）</h2>
-    <div class="chartwrap" style="width:55%;margin:0 auto"><canvas id="chPulse" height="94"></canvas></div>
+    <div class="row" id="pulseHead" style="justify-content:space-between;flex-wrap:nowrap;margin-bottom:2px"><h2 style="margin:0;white-space:nowrap">脈波の形（推定）</h2></div>
+    <div style="display:flex;align-items:center;justify-content:center;gap:10px">
+      <div class="chartwrap" style="width:55%"><canvas id="chPulse" height="94"></canvas></div>
+      <div class="pvals"><div><span>MAX1</span><b id="pMax1">–</b></div><div><span>MAX2</span><b id="pMax2">–</b></div><div><span>BASE</span><b id="pBase">–</b></div></div>
+    </div>
     <p class="hint">谷（min）→ 1 つ目の山（max、tmax1）→ 2 つ目の山（max2、tmax2）を結んだ模式図です。「生波形 開始」を押すと、この場所に生波形を表示します（「停止」で元に戻ります）。</p>
   </div>
   <div class="card" id="rawCard" hidden>
-    <div class="row" style="justify-content:space-between;flex-wrap:nowrap;margin-bottom:2px"><h2 style="margin:0;white-space:nowrap">生波形</h2><div class="ledov" id="ledOv" style="margin-left:4px;margin-right:auto"><span>LED電流</span><span class="stepper"><input type="number" inputmode="decimal" step="any" id="rawLed"><button type="button" class="stp" data-d="-1" aria-label="減らす">◀</button><button type="button" class="stp" data-d="1" aria-label="増やす">▶</button></span></div><span class="row" style="gap:4px;flex:none;flex-wrap:nowrap;margin-left:12px"><button class="sec" id="btnRawCsv" style="min-height:30px;padding:4px 7px;font-size:12px">CSV保存</button><button class="sec" id="btnRawWinReset" style="min-height:30px;padding:4px 7px;font-size:12px">幅5秒</button></span></div>
+    <div class="row" id="rawHead" style="justify-content:space-between;flex-wrap:nowrap;margin-bottom:2px"><h2 style="margin:0;white-space:nowrap">生波形</h2><span class="row" style="gap:4px;flex:none;flex-wrap:nowrap;margin-left:6px;margin-right:12px"><button class="sec" id="btnRawCsv" style="min-height:30px;padding:4px 7px;font-size:12px">CSV保存</button><button class="sec" id="btnRawWinReset" style="min-height:30px;padding:4px 7px;font-size:12px">幅5秒</button></span><div class="ledov" id="ledOv" style="margin-left:auto"><span>LED電流</span><span class="stepper"><input type="number" inputmode="decimal" step="any" id="rawLed"><button type="button" class="stp" data-d="-1" aria-label="減らす">◀</button><button type="button" class="stp" data-d="1" aria-label="増やす">▶</button></span></div></div>
     <div class="row" style="flex-wrap:nowrap;gap:8px;font-size:12px"><span class="muted" id="rawRate" style="flex:none;white-space:nowrap"></span><span class="muted" id="rawWin" style="flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px"></span></div>
     <p class="hint">生波形の開始・停止は、上の「リアルタイム測定」の右側にある「生波形 開始」「停止」で行います。本体のデバッグ機能（PPG の AD 値を BLE で送る）を使います。ファーム Ver4.12 以降は 100 点/秒で届き、直近の約 5 秒を表示します。グラフの上で 2 本指のピンチ（パソコンはホイール）で表示する時間の幅を 1〜30 秒に変えられます（「幅5秒」で 5 秒に戻ります）。グラフをタップ（クリック）すると一時停止し、横にスワイプ（ドラッグ）すると最大 60 秒前までさかのぼれます。もう一度タップで再開します。「CSV保存」で、今グラフに出ている範囲の波形（時刻・経過秒・AD 値）を CSV に保存します。Ver4.11 以前のファームは約 2 分に 1 点しか届きません。<br>ファーム Ver4.13 以降は、リアルタイムの表示中も生波形を ON／OFF できます（OFF のときは本体は生波形を送らないので、消費電力は増えません）。Ver4.12 以前は同時に動かせないため、生波形を始めるとリアルタイムは自動で止まります。</p>
     <div class="chartwrap"><canvas id="chRaw" height="140" style="touch-action:pan-y"></canvas>
@@ -1351,6 +1356,8 @@ if (typeof document !== 'undefined') (function app() {
     // 生波形の動作中は「脈波の形」の場所に生波形を出す
     const showRaw = !!raw.running;
     if ($('rawCard').hidden === showRaw) { $('rawCard').hidden = !showRaw; $('pulseCard').hidden = showRaw; if (showRaw) drawRaw(); else drawPulse(); }
+    const ledHome = showRaw ? $('rawHead') : $('pulseHead');   // LED電流の欄は、見えている方（生波形か脈波の形）の見出しの右端に置く
+    if ($('ledOv').parentElement !== ledHome) ledHome.appendChild($('ledOv'));
     updateAwake();
   }
   // 生波形とリアルタイム:
@@ -1500,6 +1507,7 @@ if (typeof document !== 'undefined') (function app() {
   }
   function drawPulse() {
     const p = rt.last;
+    $('pMax1').textContent = p ? p.max : '–'; $('pMax2').textContent = p ? p.max2 : '–'; $('pBase').textContent = p ? p.min : '–';   // MAX1＝1 つ目の山、BASE＝谷
     if (!p) { drawChart($('chPulse'), [], {}); return; }
     // 谷 → 山1 → 山2 → 谷 を滑らかに結ぶ模式図
     const t1 = Math.max(1, p.tmax1), t2 = Math.max(t1 + 1, p.tmax2), tEnd = Math.max(t2 * 1.8, t2 + 10);
@@ -1875,6 +1883,7 @@ if (typeof document !== 'undefined') (function app() {
 
   window.addEventListener('resize', () => { renderData(); drawRt(); drawPulse(); drawRaw(); });
   initRawLed();   // STEPS などの準備が済んでから
+  updateRtButtons();   // LED電流の欄を最初の置き場所（脈波の形）へ
   // ---- 表示確認用のデモ（本体なしで、リアルタイムと生波形の画面を動かす）。スマホ表示の確認ページから呼ぶ
   let demoTimer = null;
   function startDemo() {
