@@ -30,7 +30,7 @@
   #btnConnect.conn-on,#btnConnect.conn-on:disabled{background:#16a34a;border-color:#16a34a;color:#fff;opacity:1}
   /* 接続中: 緑のボタンのまわりに波紋が広がる（2 秒ごと）。左に小さな点がゆっくり点滅 */
   #btnConnect.conn-on{position:relative;animation:connRing 2s ease-out infinite}
-  #btnConnect.conn-on::before{content:'';display:inline-block;width:9px;height:9px;border-radius:50%;background:#ff3b3b;border:2px solid #fff;box-shadow:0 0 4px 2px rgba(255,255,255,.95),0 0 8px 3px rgba(255,255,255,.6);margin-right:7px;vertical-align:0;animation:ndot 1s ease-in-out infinite alternate}   /* 下の「接続」と同じ赤い点（白い光つき） */
+  #btnConnect.conn-on::before{content:'';display:inline-block;width:10px;height:10px;border-radius:50%;background:rgba(255,59,59,.8);box-shadow:0 0 0 1.5px rgba(255,255,255,.8);margin-right:9px;vertical-align:0;outline:2px solid rgba(255,59,59,.8);animation:nping 1.6s ease-out infinite}   /* 下の「接続」と同じ波紋 */
   @keyframes connRing{0%{box-shadow:0 0 0 0 rgba(22,163,74,.55)}70%{box-shadow:0 0 0 10px rgba(22,163,74,0)}100%{box-shadow:0 0 0 0 rgba(22,163,74,0)}}
   @keyframes connDot{from{opacity:1}to{opacity:.25}}
   @media (prefers-reduced-motion: reduce){#btnConnect.conn-on,#btnConnect.conn-on::before{animation:none}}
@@ -67,10 +67,12 @@
   nav button.act .pill{background:var(--accent)}
   nav button:active .pill{transform:scale(.92)}   /* 押したときに少し沈む */
   /* 接続中・リアルタイム測定中は、アイコンの右上に赤い点が点滅 */
-  nav .ndot{display:none;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);box-sizing:border-box;width:18px;height:18px;border-radius:50%;background:rgba(255,59,59,.7);border:2px solid rgba(255,255,255,.75);box-shadow:0 0 4px 2px rgba(255,255,255,.6),0 0 8px 3px rgba(255,255,255,.35);animation:ndot 1s ease-in-out infinite alternate}   /* 赤い点のまわりに白い光（緑の上でも見える） */
+  nav .ndot{display:none;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);box-sizing:border-box;width:10px;height:10px;border-radius:50%;background:rgba(255,59,59,.75);box-shadow:0 0 0 1.5px rgba(255,255,255,.7)}
   nav .ndot.on{display:block}
-  nav button.act .ndot{border-color:#fff}
-  @keyframes ndot{from{opacity:.95}to{opacity:.3}}
+  #dot_conn{outline:2px solid rgba(255,59,59,.75);animation:nping 1.6s ease-out infinite}   /* 接続中：波紋（赤い輪が広がって消える） */
+  @keyframes nping{0%{outline-offset:0;outline-color:rgba(255,59,59,.8)}100%{outline-offset:11px;outline-color:rgba(255,59,59,0)}}
+  #dot_rt{width:15px;height:15px;background:rgba(255,59,59,.68);box-shadow:0 0 0 2px rgba(255,255,255,.6);animation:nbeat 1.8s ease-in-out infinite}   /* 測定中：心拍（ドクン、ドクン） */
+  @keyframes nbeat{0%,45%,100%{transform:translate(-50%,-50%) scale(1)}12%{transform:translate(-50%,-50%) scale(1.6)}22%{transform:translate(-50%,-50%) scale(1.15)}32%{transform:translate(-50%,-50%) scale(1.4)}}
   @media (prefers-reduced-motion: reduce){nav .ndot{animation:none}}
   section.page{display:none} section.page.act{display:block}
   .kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
