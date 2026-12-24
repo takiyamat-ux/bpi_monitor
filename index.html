@@ -59,17 +59,17 @@
     display:flex;padding-bottom:env(safe-area-inset-bottom)}
   nav button{flex:1;background:none;border:none;color:#8a9a9a;border-radius:0;padding:6px 0 8px;font-size:11.5px;min-height:60px;display:flex;justify-content:center;align-items:center;-webkit-tap-highlight-color:transparent}
   /* 案A: 選んでいる画面は緑の楕円に白抜き。アイコンは線の絵 */
-  nav button .pill{display:flex;flex-direction:column;align-items:center;gap:1px;padding:4px 10px;border-radius:14px;white-space:nowrap;transition:background .15s,color .15s,transform .1s}
+  nav button .pill{display:flex;flex-direction:column;align-items:center;gap:1px;padding:4px 0;width:80px;box-sizing:border-box;border-radius:14px;white-space:nowrap;transition:background .15s,color .15s,transform .1s}
   nav button .ic{position:relative;display:block;line-height:0}
   nav button svg{width:25px;height:25px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
   nav button.act{color:#fff;font-weight:600}
   nav button.act .pill{background:var(--accent)}
   nav button:active .pill{transform:scale(.92)}   /* 押したときに少し沈む */
   /* 接続中・リアルタイム測定中は、アイコンの右上に赤い点が点滅 */
-  nav .ndot{display:none;position:absolute;top:-2px;right:-5px;width:9px;height:9px;border-radius:50%;background:#ff3b3b;border:2px solid #fff;box-shadow:0 0 4px 2px rgba(255,255,255,.95),0 0 8px 3px rgba(255,255,255,.6);animation:ndot 1s ease-in-out infinite alternate}   /* 赤い点のまわりに白い光（緑の上でも見える） */
+  nav .ndot{display:none;position:absolute;top:50%;left:50%;margin:-8px 0 0 -8px;width:12px;height:12px;border-radius:50%;background:rgba(255,59,59,.7);border:2px solid rgba(255,255,255,.75);box-shadow:0 0 4px 2px rgba(255,255,255,.6),0 0 8px 3px rgba(255,255,255,.35);animation:ndot 1s ease-in-out infinite alternate}   /* 赤い点のまわりに白い光（緑の上でも見える） */
   nav .ndot.on{display:block}
   nav button.act .ndot{border-color:#fff}
-  @keyframes ndot{from{opacity:1}to{opacity:.35}}
+  @keyframes ndot{from{opacity:.95}to{opacity:.3}}
   @media (prefers-reduced-motion: reduce){nav .ndot{animation:none}}
   section.page{display:none} section.page.act{display:block}
   .kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
@@ -1447,7 +1447,7 @@ if (typeof document !== 'undefined') (function app() {
   const rt = {running:false, list:[], last:null};
   const raw = {running:false, pts:[], t0:0, n:0};
   function updateRtButtons() {
-    $('dot_rt').classList.toggle('on', !!rt.running);   // リアルタイム測定中の赤い点
+    $('dot_rt').classList.toggle('on', !!(rt.running || raw.running));   // リアルタイム測定中・生波形の表示中は赤い点
     const c = connected();
     $('btnRtStart').disabled = !c || rt.running; $('btnRtStop').disabled = !c || !rt.running;
     $('btnRawStart').disabled = !c || raw.running; $('btnRawStop').disabled = !c || !raw.running;
