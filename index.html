@@ -71,8 +71,10 @@
   nav .ndot.on{display:block}
   #dot_conn{outline:2px solid rgba(255,59,59,.75);animation:nping 1.6s ease-out infinite}   /* 接続中：波紋（赤い輪が広がって消える） */
   @keyframes nping{0%{outline-offset:0;outline-color:rgba(255,59,59,.8)}100%{outline-offset:11px;outline-color:rgba(255,59,59,0)}}
-  #dot_rt{width:15px;height:15px;background:rgba(255,59,59,.68);box-shadow:0 0 0 2px rgba(255,255,255,.6);animation:nbeat 1.8s ease-in-out infinite}   /* 測定中：心拍（ドクン、ドクン） */
-  @keyframes nbeat{0%,45%,100%{transform:translate(-50%,-50%) scale(1)}12%{transform:translate(-50%,-50%) scale(1.6)}22%{transform:translate(-50%,-50%) scale(1.15)}32%{transform:translate(-50%,-50%) scale(1.4)}}
+  #dot_rt{width:10px;height:10px;background:rgba(255,59,59,.75);box-shadow:0 0 5px 3px rgba(255,59,59,.45);animation:nbeat 1s infinite}   /* 測定中：心拍（赤のぼかし）。周期は脈拍に合わせる */
+  @keyframes nbeat{0%{transform:translate(-50%,-50%) scale(1);opacity:.75;animation-timing-function:cubic-bezier(.3,0,.4,1)}
+    22%{transform:translate(-50%,-50%) scale(1.8);opacity:1;animation-timing-function:cubic-bezier(.4,0,.3,1)}
+    75%,100%{transform:translate(-50%,-50%) scale(1);opacity:.75}}
   @media (prefers-reduced-motion: reduce){nav .ndot{animation:none}}
   section.page{display:none} section.page.act{display:block}
   .kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
@@ -1566,6 +1568,7 @@ if (typeof document !== 'undefined') (function app() {
     await stopRt('生波形を始めるため'); await wait(1500);
     if (raw.running && connected()) { raw.t0 = Date.now(); raw.n = 0; await send(BPI.cmd.rawStart(), '生波形 開始'); }
   }
+  const beatHr = [];   // 赤い点のリズム用：最近の脈拍
   // 開始を押してからの平均（測定できなかった回＝BPN 0・HR 0 は除く）。停止でリセット
   // SBP の平均は、届いた BPN などを覚えておき、表示するときに今の設定で計算する（途中で設定を変えても混ざらない）
   const avg = {n: 0, bpn: 0, hr: 0, nb: 0, nh: 0, items: []};
@@ -1582,6 +1585,11 @@ if (typeof document !== 'undefined') (function app() {
     if (!rt.running && !(rt.stopAt && Date.now() - rt.stopAt < 4000)) { rt.running = true; updateRtButtons(); }   // 止めた直後に遅れて届いた分では「動作中」に戻さない
     const sbp = BPI.calcSbp(p.bpn, BPI.calcVb(p.max, p.min), p.hr, settings);
     $('rHr').textContent = p.hr || '–'; $('rBpn').textContent = p.bpn;
+    if (p.hr >= 30 && p.hr <= 200) {   // 赤い点のドクンを脈拍のリズムに合わせる（細かくばらつくので最近8回の平均）
+      beatHr.push(p.hr); if (beatHr.length > 8) beatHr.shift();
+      const m = Math.round(beatHr.reduce((a, b) => a + b, 0) / beatHr.length);
+      if (m !== beatHr.last) { beatHr.last = m; $('dot_rt').style.animationDuration = (60 / m).toFixed(2) + 's'; }
+    }
     $('rN').textContent = rt.list.length;
     if (!(rt.stopAt && Date.now() - rt.stopAt < 4000 && !rt.running)) {
       if (p.bpn > 0) { avg.nb++; avg.bpn += p.bpn; avg.items.push({bpn: p.bpn, max: p.max, min: p.min, hr: p.hr}); }
