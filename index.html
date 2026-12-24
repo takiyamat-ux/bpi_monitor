@@ -30,7 +30,7 @@
   #btnConnect.conn-on,#btnConnect.conn-on:disabled{background:#16a34a;border-color:#16a34a;color:#fff;opacity:1}
   /* 接続中: 緑のボタンのまわりに波紋が広がる（2 秒ごと）。左に小さな点がゆっくり点滅 */
   #btnConnect.conn-on{position:relative;animation:connRing 2s ease-out infinite}
-  #btnConnect.conn-on::before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:#bbf7d0;margin-right:6px;vertical-align:1px;animation:connDot 1s ease-in-out infinite alternate}
+  #btnConnect.conn-on::before{content:'';display:inline-block;width:9px;height:9px;border-radius:50%;background:#ff3b3b;border:2px solid #fff;box-shadow:0 0 4px 2px rgba(255,255,255,.95),0 0 8px 3px rgba(255,255,255,.6);margin-right:7px;vertical-align:0;animation:ndot 1s ease-in-out infinite alternate}   /* 下の「接続」と同じ赤い点（白い光つき） */
   @keyframes connRing{0%{box-shadow:0 0 0 0 rgba(22,163,74,.55)}70%{box-shadow:0 0 0 10px rgba(22,163,74,0)}100%{box-shadow:0 0 0 0 rgba(22,163,74,0)}}
   @keyframes connDot{from{opacity:1}to{opacity:.25}}
   @media (prefers-reduced-motion: reduce){#btnConnect.conn-on,#btnConnect.conn-on::before{animation:none}}
@@ -66,10 +66,10 @@
   nav button.act .pill{background:var(--accent)}
   nav button:active .pill{transform:scale(.92)}   /* 押したときに少し沈む */
   /* 接続中・リアルタイム測定中は、アイコンの右上に赤い点が点滅 */
-  nav .ndot{display:none;position:absolute;top:-2px;right:-5px;width:9px;height:9px;border-radius:50%;background:#ef4444;border:2px solid #fff;animation:ndot 1s ease-in-out infinite alternate}
+  nav .ndot{display:none;position:absolute;top:-2px;right:-5px;width:9px;height:9px;border-radius:50%;background:#ff3b3b;border:2px solid #fff;box-shadow:0 0 4px 2px rgba(255,255,255,.95),0 0 8px 3px rgba(255,255,255,.6);animation:ndot 1s ease-in-out infinite alternate}   /* 赤い点のまわりに白い光（緑の上でも見える） */
   nav .ndot.on{display:block}
-  nav button.act .ndot{border-color:var(--accent)}
-  @keyframes ndot{from{opacity:1}to{opacity:.2}}
+  nav button.act .ndot{border-color:#fff}
+  @keyframes ndot{from{opacity:1}to{opacity:.35}}
   @media (prefers-reduced-motion: reduce){nav .ndot{animation:none}}
   section.page{display:none} section.page.act{display:block}
   .kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
