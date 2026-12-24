@@ -71,13 +71,13 @@
   nav .ndot.on{display:block}
   #dot_conn{outline:2px solid rgba(255,59,59,.75);animation:nping 1.6s ease-out infinite}   /* 接続中：波紋（赤い輪が広がって消える） */
   @keyframes nping{0%{outline-offset:0;outline-color:rgba(255,59,59,.8)}100%{outline-offset:11px;outline-color:rgba(255,59,59,0)}}
-  #dot_rt,#rtLive .bdot{width:8px;height:8px;background:rgba(255,59,59,.75);box-shadow:0 0 4px 2px rgba(255,59,59,.45);animation:nbeat 1s ease-in-out infinite}   /* 測定中：心拍（赤のぼかし）。周期は脈拍に合わせる */
-  @keyframes nbeat{0%,100%{transform:translate(-50%,-50%) scale(1);opacity:.7}50%{transform:translate(-50%,-50%) scale(2);opacity:1}}   /* じわっと大きくなって、ゆっくり戻る */
+  #dot_rt,#rtLive .bdot{width:8px;height:8px;background:rgba(255,59,59,.75);box-shadow:0 0 4px 2px rgba(255,59,59,.45);animation:nbeat 1s infinite}   /* 測定中：心拍（赤のぼかし）。周期は脈拍に合わせる */
+  @keyframes nbeat{0%{transform:translate(-50%,-50%) scale(1);opacity:.7;animation-timing-function:cubic-bezier(.2,.6,.4,1)}20%{transform:translate(-50%,-50%) scale(2);opacity:1;animation-timing-function:cubic-bezier(.4,0,.6,1)}100%{transform:translate(-50%,-50%) scale(1);opacity:.7}}   /* 脈のように：速くふくらみ（2割）、ゆっくりしぼむ（8割） */
   #rtLive{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:7px;pointer-events:none}   /* 開始ボタン行の中央「測定中」 */
   #rtLive[hidden]{display:none}
   #rtLive .bdot{position:relative;display:block;border-radius:50%;top:auto;left:auto}
   #rtLive .bdot{animation-name:nbeat2}
-  @keyframes nbeat2{0%,100%{transform:scale(1);opacity:.7}50%{transform:scale(2);opacity:1}}
+  @keyframes nbeat2{0%{transform:scale(1);opacity:.7;animation-timing-function:cubic-bezier(.2,.6,.4,1)}20%{transform:scale(2);opacity:1;animation-timing-function:cubic-bezier(.4,0,.6,1)}100%{transform:scale(1);opacity:.7}}
   #rtLive b{font-size:12px;font-weight:600;color:#e53935;line-height:1;letter-spacing:.1em}
   @media (prefers-reduced-motion: reduce){nav .ndot,#rtLive .bdot{animation:none}}
   section.page{display:none} section.page.act{display:block}
