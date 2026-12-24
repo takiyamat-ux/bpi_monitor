@@ -1084,7 +1084,7 @@ if (typeof document !== 'undefined') (function app() {
     if (r.bpn > 0) return BPI.calcSbp(r.bpn, vbOf(r), r.hr, settings);
     return r.sbp != null && !Number.isNaN(r.sbp) ? r.sbp : null;
   }
-  function recalcAll() { renderData(); drawRt(); if (rt.last) { const p = rt.last; $('rSbp').textContent = p.bpn ? BPI.calcSbp(p.bpn, BPI.calcVb(p.max, p.min), p.hr, settings) : '–'; } }
+  function recalcAll() { renderData(); drawRt(); showRtSbp(); }
   function renderData() {
     const v = view();
     const ok = v.filter(r => r.bpn > 0);
@@ -1531,19 +1531,28 @@ if (typeof document !== 'undefined') (function app() {
     rt.last = p; rt.list.push(Object.assign({t: Date.now()}, p)); if (rt.list.length > 1500) rt.list.shift();   // 約 1 時間分
     if (!rt.running && !(rt.stopAt && Date.now() - rt.stopAt < 4000)) { rt.running = true; updateRtButtons(); }   // 止めた直後に遅れて届いた分では「動作中」に戻さない
     const sbp = BPI.calcSbp(p.bpn, BPI.calcVb(p.max, p.min), p.hr, settings);
-    $('rSbp').textContent = p.bpn ? sbp : '–'; $('rHr').textContent = p.hr || '–'; $('rBpn').textContent = p.bpn;
+    $('rHr').textContent = p.hr || '–'; $('rBpn').textContent = p.bpn;
     $('rN').textContent = rt.list.length;
     if (!(rt.stopAt && Date.now() - rt.stopAt < 4000 && !rt.running)) {
       if (p.bpn > 0) { avg.nb++; avg.bpn += p.bpn; avg.items.push({bpn: p.bpn, max: p.max, min: p.min, hr: p.hr}); }
       if (p.hr > 0) { avg.nh++; avg.hr += p.hr; }
       showAvg();
     }
-    drawRt(); drawPulse();
+    drawRt(); drawPulse(); showRtSbp();
   }
   // スムージング: 表示する SBP だけを、設定の「移動平均数」で移動平均した値にする（その点と前の点の平均）。
   // 表示だけに使い、記録・CSV・上の数字は元の値のまま
-  let rtSmooth = false;
-  $('btnRtSmooth').onclick = () => { rtSmooth = !rtSmooth; $('btnRtSmooth').classList.toggle('act', rtSmooth); drawRt(); };
+  // 最初からスムージング ON。上の SBP の数字もグラフと同じ値（ON なら移動平均、OFF なら元の値）にする。平均の行は ON/OFF に関係なく元の値で計算
+  let rtSmooth = true;
+  $('btnRtSmooth').classList.add('act');
+  $('btnRtSmooth').onclick = () => { rtSmooth = !rtSmooth; $('btnRtSmooth').classList.toggle('act', rtSmooth); drawRt(); showRtSbp(); };
+  function showRtSbp() {
+    const p = rt.last;
+    if (!p || !p.bpn) { $('rSbp').textContent = '–'; return; }
+    if (!rtSmooth) { $('rSbp').textContent = BPI.calcSbp(p.bpn, BPI.calcVb(p.max, p.min), p.hr, settings); return; }
+    const v = rtView().filter(q => q.sbp != null);   // グラフと同じ移動平均の、最後の点
+    $('rSbp').textContent = v.length ? Math.round(v[v.length - 1].sbp) : '–';
+  }
   function rtView() {
     const pts = rt.list.map(r => { const vb = BPI.calcVb(r.max, r.min); return {t: r.t, sbp: r.bpn > 0 ? BPI.calcSbp(r.bpn, vb, r.hr, settings) : null, hr: r.hr, motion: null, vb}; });
     if (rtSmooth) {
