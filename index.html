@@ -28,6 +28,12 @@
   .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:6px}
   .card h2{font-size:15px;margin:0 0 6px}
   #btnConnect.conn-on,#btnConnect.conn-on:disabled{background:#16a34a;border-color:#16a34a;color:#fff;opacity:1}
+  /* 接続中: 緑のボタンのまわりに波紋が広がる（2 秒ごと）。左に小さな点がゆっくり点滅 */
+  #btnConnect.conn-on{position:relative;animation:connRing 2s ease-out infinite}
+  #btnConnect.conn-on::before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:#bbf7d0;margin-right:6px;vertical-align:1px;animation:connDot 1s ease-in-out infinite alternate}
+  @keyframes connRing{0%{box-shadow:0 0 0 0 rgba(22,163,74,.55)}70%{box-shadow:0 0 0 10px rgba(22,163,74,0)}100%{box-shadow:0 0 0 0 rgba(22,163,74,0)}}
+  @keyframes connDot{from{opacity:1}to{opacity:.25}}
+  @media (prefers-reduced-motion: reduce){#btnConnect.conn-on,#btnConnect.conn-on::before{animation:none}}
   .askbg{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:50;display:flex;align-items:center;justify-content:center;padding:20px}
   .askbox{background:var(--card);border-radius:12px;padding:16px;max-width:340px;width:100%;box-shadow:0 8px 30px rgba(0,0,0,.25)}
   .askt{font-weight:700;font-size:15px;margin-bottom:6px}.askb{font-size:13px;color:var(--sub)}
@@ -328,7 +334,7 @@
     <h2>表示</h2>
     <label style="display:flex;align-items:center;gap:8px;font-size:14px"><input type="checkbox" id="ecgStyle"> 脈波の形と生波形を心電図風（黒背景・緑の線）で表示</label>
     <label style="display:flex;align-items:center;gap:8px;font-size:14px;margin-top:8px">生波形の LPF（移動平均の点数）<input type="number" inputmode="numeric" id="lpfN" min="2" max="50" step="1" style="width:70px"></label>
-    <p class="hint">生波形の「LPF」を押すと、ここで決めた点数の移動平均で表示します（100 点/秒なので 5 点＝0.05 秒）。表示だけの変更で、CSV 保存は元の値です。</p>
+    <p class="hint">生波形の「LPF」を押すと、ここで決めた点数の移動平均で表示します（最初は 10 点。100 点/秒なので 10 点＝0.1 秒）。表示だけの変更で、CSV 保存は元の値です。</p>
   </div>
 </section>
 </main>
@@ -613,7 +619,8 @@ if (typeof document !== 'undefined') (function app() {
   const $ = (id) => document.getElementById(id);
   const LS_SET = 'bpi_settings_v1', LS_REC = 'bpi_records_v1';
   // 脈波の形・生波形を心電図風に描くか（最初は ON。設定画面の「表示」で切り替え、選んだ状態を覚える）
-  const lpf = Object.assign({on: false, n: 5}, load('bpi_lpf_v1', {}));   // 生波形の LPF（移動平均）。点数は設定画面で、最初は 5
+  const lpf = Object.assign({on: false, n: 10}, load('bpi_lpf_v1', {}));   // 生波形の LPF（移動平均）。点数は設定画面で、最初は 10
+  if (!lpf.nSet && lpf.n === 5) lpf.n = 10;   // 前の初期値（5）のまま自分で変えていなければ、新しい初期値に
   const ecg = {on: (() => { try { return localStorage.getItem('bpi_ecg_v1') !== '0'; } catch (e) { return true; } })()};
 
   // ---------------- 状態 ----------------
@@ -1984,7 +1991,7 @@ if (typeof document !== 'undefined') (function app() {
   $('ecgStyle').checked = ecg.on;
   $('btnLpf').classList.toggle('act', lpf.on); $('lpfN').value = lpf.n;
   $('btnLpf').onclick = () => { lpf.on = !lpf.on; $('btnLpf').classList.toggle('act', lpf.on); save('bpi_lpf_v1', lpf); reqDrawRaw(); };
-  $('lpfN').onchange = () => { const v = Math.round(+$('lpfN').value); lpf.n = Math.min(50, Math.max(2, Number.isFinite(v) ? v : 5)); $('lpfN').value = lpf.n; save('bpi_lpf_v1', lpf); reqDrawRaw(); };
+  $('lpfN').onchange = () => { const v = Math.round(+$('lpfN').value); lpf.n = Math.min(50, Math.max(2, Number.isFinite(v) ? v : 10)); lpf.nSet = true; $('lpfN').value = lpf.n; save('bpi_lpf_v1', lpf); reqDrawRaw(); };
   $('ecgStyle').onchange = () => { ecg.on = $('ecgStyle').checked; try { localStorage.setItem('bpi_ecg_v1', ecg.on ? '1' : '0'); } catch (e) {} drawPulse(); drawRaw(); };
   updateRtButtons();   // LED電流の欄を最初の置き場所（脈波の形）へ
   // ---- 表示確認用のデモ（本体なしで、リアルタイムと生波形の画面を動かす）。スマホ表示の確認ページから呼ぶ
