@@ -57,9 +57,20 @@
   .warnbox{background:#fff7e6;border:1px solid #f0d199;color:#6b4a00;border-radius:9px;padding:9px 11px;font-size:13px;line-height:1.6}
   nav{position:fixed;left:0;right:0;bottom:0;z-index:6;background:#fff;border-top:1px solid var(--line);
     display:flex;padding-bottom:env(safe-area-inset-bottom)}
-  nav button{flex:1;background:none;border:none;color:var(--sub);border-radius:0;padding:8px 0 10px;font-size:12px;min-height:56px}
-  nav button .ic{display:block;font-size:19px;line-height:1.2}
-  nav button.act{color:var(--accent);font-weight:600}
+  nav button{flex:1;background:none;border:none;color:#8a9a9a;border-radius:0;padding:6px 0 8px;font-size:11.5px;min-height:60px;display:flex;justify-content:center;align-items:center;-webkit-tap-highlight-color:transparent}
+  /* 案A: 選んでいる画面は緑の楕円に白抜き。アイコンは線の絵 */
+  nav button .pill{display:flex;flex-direction:column;align-items:center;gap:1px;padding:4px 10px;border-radius:14px;white-space:nowrap;transition:background .15s,color .15s,transform .1s}
+  nav button .ic{position:relative;display:block;line-height:0}
+  nav button svg{width:25px;height:25px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  nav button.act{color:#fff;font-weight:600}
+  nav button.act .pill{background:var(--accent)}
+  nav button:active .pill{transform:scale(.92)}   /* 押したときに少し沈む */
+  /* 接続中・リアルタイム測定中は、アイコンの右上に赤い点が点滅 */
+  nav .ndot{display:none;position:absolute;top:-2px;right:-5px;width:9px;height:9px;border-radius:50%;background:#ef4444;border:2px solid #fff;animation:ndot 1s ease-in-out infinite alternate}
+  nav .ndot.on{display:block}
+  nav button.act .ndot{border-color:var(--accent)}
+  @keyframes ndot{from{opacity:1}to{opacity:.2}}
+  @media (prefers-reduced-motion: reduce){nav .ndot{animation:none}}
   section.page{display:none} section.page.act{display:block}
   .kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
   .kpi{background:var(--bg);border-radius:10px;padding:8px 6px;text-align:center}
@@ -340,10 +351,10 @@
 </main>
 
 <nav>
-  <button data-p="p-conn" class="act"><span class="ic">⦿</span>接続</button>
-  <button data-p="p-data"><span class="ic">▤</span>データ</button>
-  <button data-p="p-rt"><span class="ic">∿</span>リアルタイム</button>
-  <button data-p="p-set"><span class="ic">⚙</span>設定</button>
+  <button data-p="p-conn" class="act"><span class="pill"><span class="ic"><svg viewBox="0 0 24 24"><path d="M9 17H7a5 5 0 0 1 0-10h2M15 7h2a5 5 0 0 1 0 10h-2M8 12h8"/></svg><i class="ndot" id="dot_conn"></i></span>接続</span></button>
+  <button data-p="p-data"><span class="pill"><span class="ic"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><i class="ndot" id="dot_data"></i></span>データ</span></button>
+  <button data-p="p-rt"><span class="pill"><span class="ic"><svg viewBox="0 0 24 24"><path d="M2 12h4l3-7 4 14 3-7h6"/></svg><i class="ndot" id="dot_rt"></i></span>リアルタイム</span></button>
+  <button data-p="p-set"><span class="pill"><span class="ic"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><i class="ndot" id="dot_set"></i></span>設定</span></button>
 </nav>
 <div id="toast"></div>
 
@@ -873,6 +884,7 @@ if (typeof document !== 'undefined') (function app() {
     const bc = $('btnConnect'), busy = !on && /接続中…/.test(text);
     bc.textContent = on ? '接続中' : busy ? '接続中…' : '接続する';
     bc.classList.toggle('conn-on', on);
+    $('dot_conn').classList.toggle('on', on);   // 接続中の赤い点（下の「接続」）
     if (hasBle) { bc.disabled = on || busy; $('btnConnectAll').disabled = on || busy; }
     ['btnDisconnect','btnBat','btnCount','btnHealth','btnTime','btnDownload','btnSend','btnEraseDevice','btnReset'].forEach(id => $(id).disabled = !on);
     updateRtButtons();
@@ -1435,6 +1447,7 @@ if (typeof document !== 'undefined') (function app() {
   const rt = {running:false, list:[], last:null};
   const raw = {running:false, pts:[], t0:0, n:0};
   function updateRtButtons() {
+    $('dot_rt').classList.toggle('on', !!rt.running);   // リアルタイム測定中の赤い点
     const c = connected();
     $('btnRtStart').disabled = !c || rt.running; $('btnRtStop').disabled = !c || !rt.running;
     $('btnRawStart').disabled = !c || raw.running; $('btnRawStop').disabled = !c || !raw.running;
