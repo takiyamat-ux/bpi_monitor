@@ -27,6 +27,7 @@
   main{padding:6px 6px calc(env(safe-area-inset-bottom) + 70px)}
   .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-bottom:6px}
   .card h2{font-size:15px;margin:0 0 6px}
+  #btnConnect.conn-on,#btnConnect.conn-on:disabled{background:#16a34a;border-color:#16a34a;color:#fff;opacity:1}
   .askbg{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:50;display:flex;align-items:center;justify-content:center;padding:20px}
   .askbox{background:var(--card);border-radius:12px;padding:16px;max-width:340px;width:100%;box-shadow:0 8px 30px rgba(0,0,0,.25)}
   .askt{font-weight:700;font-size:15px;margin-bottom:6px}.askb{font-size:13px;color:var(--sub)}
@@ -381,7 +382,8 @@ const BPI = (() => {
     flashCount:    ()  => withCrc([0xC6, 0x01]),
     flashErase:    ()  => withCrc([0xC6, 0xFF]),      // 本体の記録をすべて削除する
     battery:       ()  => withCrc([0xCA, 0x00]),
-    enterNormal:   ()  => withCrc([0xC9, 0x00]),      // ノーマルモード（90 秒おきの測定）に移る
+    enterNormal:   ()  => withCrc([0xC9, 0x00]),
+    fastSend:      ()  => withCrc([0xD1, 0x01]),      // 次の一括送信を高速に（ファーム Ver4.16 以降。古いファームは無視する）      // ノーマルモード（90 秒おきの測定）に移る
     setTime:       (d) => withCrc([0xCB, 0x00, ...dateBytes(d)]),
   };
 
@@ -614,7 +616,53 @@ if (typeof document !== 'undefined') (function app() {
   delete presets.csv;
   const presetName = (n) => presets.names[n] || `設定${n}`;
   const savePresets = () => save(LS_PRE, presets);
-  let records = (load(LS_REC, []) || []).map(r => Object.assign(r, {date: new Date(r.date)}));
+  // 記録はブラウザの IndexedDB に保存する（localStorage は 5MB ほどしか入らず、40 日分＝約 4 万件だと入りきらないため）。
+  // 1 件を数字の並びにして小さくしてから保存する。前の版の localStorage の記録は、最初に開いたときに移す
+  let records = [];
+  const REC_KEYS = ['bpn', 'sbp', 'dbp', 'hr', 'vb', 'motion', 'noise', 'max', 'max2', 'min', 'est', 'timeFix'];
+  function packRecs(list) {
+    const ids = [], idx = new Map();
+    const rows = list.map(r => {
+      const id = r.deviceId || ''; if (!idx.has(id)) { idx.set(id, ids.length); ids.push(id); }
+      return [Math.round(r.date.getTime() / 1000), ...REC_KEYS.map(k => r[k] === '' || r[k] == null ? null : r[k]), idx.get(id)];
+    });
+    return {v: 2, ids, rows};
+  }
+  function unpackRecs(o) {
+    if (!o || !o.rows) return [];
+    return o.rows.map(a => { const r = {date: new Date(a[0] * 1000)}; REC_KEYS.forEach((k, i) => r[k] = a[i + 1] == null ? (k === 'est' ? '' : 0) : a[i + 1]); r.deviceId = o.ids[a[REC_KEYS.length + 1]] || ''; return r; });
+  }
+  function idb() {
+    return new Promise((res, rej) => {
+      if (!window.indexedDB) return rej(new Error('IndexedDB なし'));
+      const q = indexedDB.open('bpi_monitor', 1);
+      q.onupgradeneeded = () => q.result.createObjectStore('kv');
+      q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error);
+    });
+  }
+  async function idbPut(key, val) { const db = await idb(); return new Promise((res, rej) => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').put(val, key); t.oncomplete = () => res(); t.onerror = () => rej(t.error); }); }
+  async function idbGet(key) { const db = await idb(); return new Promise((res, rej) => { const q = db.transaction('kv').objectStore('kv').get(key); q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error); }); }
+  let recSaveTimer = null;
+  function saveRecords() {
+    clearTimeout(recSaveTimer);
+    recSaveTimer = setTimeout(async () => {
+      try { await idbPut('records', packRecs(records)); }
+      catch (e) { save(LS_REC, records); }   // IndexedDB が使えないときだけ前の方法で
+    }, 200);
+  }
+  async function loadRecords() {
+    try {
+      const o = await idbGet('records');
+      if (o) records = unpackRecs(o);
+      else {
+        const old = load(LS_REC, null);
+        if (old && old.length) { records = old.map(r => Object.assign(r, {date: new Date(r.date)})); await idbPut('records', packRecs(records)); }
+      }
+      try { localStorage.removeItem(LS_REC); } catch (_) {}   // 移した後は空ける（睡眠分析アプリなど同じサイトのアプリの容量のため）
+    } catch (e) {
+      records = (load(LS_REC, []) || []).map(r => Object.assign(r, {date: new Date(r.date)}));
+    }
+  }
   let dev = null, chWrite = null, chNotify = null;
   let rangeHours = 24;
 
@@ -726,12 +774,13 @@ if (typeof document !== 'undefined') (function app() {
   const isPC = !/iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
   let connecting = false;
   async function connectWith(opts) {
+    if (connecting) return;
     connecting = true;
     log('機器を検索: ' + (opts.acceptAllDevices ? 'すべて表示' : '名前 B704PPG'));
     try {
       dev = await navigator.bluetooth.requestDevice(opts);
       log('選択: ' + (dev.name || '(名前なし)') + ' ' + dev.id);
-      dev.addEventListener('gattserverdisconnected', onDisconnected);
+      if (!dev._bpiHooked) { dev.addEventListener('gattserverdisconnected', onDisconnected); dev._bpiHooked = true; }
       setConn('接続中…', false);
       // ①〜③ は失敗したら一度切断してもう一度やり直す（iPhone では 2 回目で通ることがある）
       for (let attempt = 1; ; attempt++) {
@@ -775,6 +824,7 @@ if (typeof document !== 'undefined') (function app() {
       connecting = false;
     }
   }
+
   // 切断: 本体をノーマルモード（90 秒おきの測定）に戻してから切る（C9 00）。
   // ノーマルモードへの命令は BLE モード（接続待ち）のときしか受け付けないので、先にリアルタイム・生波形を止める
   $('btnDisconnect').onclick = async () => {
@@ -799,6 +849,11 @@ if (typeof document !== 'undefined') (function app() {
   }
   function setConn(text, on) {
     const el = $('connState'); el.textContent = text; el.classList.toggle('on', on);
+    // 接続ボタン: つながっている間は緑の「接続中」にして押せないようにする。接続処理中は「接続中…」
+    const bc = $('btnConnect'), busy = !on && /接続中…/.test(text);
+    bc.textContent = on ? '接続中' : busy ? '接続中…' : '接続する';
+    bc.classList.toggle('conn-on', on);
+    if (hasBle) { bc.disabled = on || busy; $('btnConnectAll').disabled = on || busy; }
     ['btnDisconnect','btnBat','btnCount','btnHealth','btnTime','btnDownload','btnSend','btnEraseDevice','btnReset'].forEach(id => $(id).disabled = !on);
     updateRtButtons();
   }
@@ -832,6 +887,7 @@ if (typeof document !== 'undefined') (function app() {
     const bytes = v * 8, sec = Math.floor(bytes / 4096);
     return sec * 170 + Math.min(170, Math.floor((bytes - sec * 4096) / 24));
   }
+  // ※ 本体の値は 2 バイト（最大 65535）なので、記録が約 21,800 件（90 秒おきで約 23 日分）を超えると正しい件数になりません
   $('btnCount').onclick = () => send(BPI.cmd.flashCount(), '記録件数');
   $('btnHealth').onclick = () => send(BPI.cmd.health(), '本体の時刻');
   $('btnTime').onclick = async () => { await send(BPI.cmd.setTime(new Date()), '時刻合わせ'); setTimeout(() => send(BPI.cmd.health(), '本体の時刻'), 400); };
@@ -855,6 +911,8 @@ if (typeof document !== 'undefined') (function app() {
     const n = parseInt($('kCount').textContent, 10);
     dl.expected = Number.isFinite(n) && n > 0 ? n : null;
     $('dlStatus').textContent = '受信中… 0 件';
+    await send(BPI.cmd.fastSend(), '高速送信の合図（Ver4.16 以降）');
+    await new Promise(r => setTimeout(r, 150));
     await send(BPI.cmd.enterDataSend(new Date()), 'データ送信モード（時刻合わせ込み）');
     armTimeout(8000);
   };
@@ -866,6 +924,8 @@ if (typeof document !== 'undefined') (function app() {
     if (!dl.active) return;
     dl.list.push(p); dl.raws.push(p.raw);
     const n = dl.list.length;
+    // 本体の「記録件数」は 2 バイトで、約 2 万 2 千件（約 23 日分）を超えると桁あふれして小さい値になる。超えたら総数は出さない
+    if (dl.expected && n > dl.expected) { dl.expected = null; $('dlBar').style.width = '100%'; }
     $('dlStatus').textContent = `受信中… ${n} 件` + (dl.expected ? ` / ${dl.expected} 件` : '');
     if (dl.expected) $('dlBar').style.width = Math.min(100, n / dl.expected * 100) + '%';
     armTimeout(5000);
@@ -903,7 +963,7 @@ if (typeof document !== 'undefined') (function app() {
     let added = 0;
     for (const r of list) { const k = keyOf(r); if (!have.has(k)) { have.add(k); records.push(r); added++; } }
     records.sort((a, b) => a.date - b.date);
-    save(LS_REC, records);
+    saveRecords();
     return added;
   }
 
@@ -988,7 +1048,7 @@ if (typeof document !== 'undefined') (function app() {
       'アプリ内のデータがすべて消去されます。必要なら先に「CSV保存」をしてください。', '消去する',
       {label: 'CSV保存', onClick: () => $('btnExport').click()});
     if (!ok) return;
-    records = []; save(LS_REC, records); renderData();
+    records = []; saveRecords(); renderData();
     toast('アプリ内の記録を消去しました');
   };
   // extra: 途中に置くボタン（押しても窓は閉じない）。例：消去の前に CSV 保存
@@ -1909,6 +1969,7 @@ if (typeof document !== 'undefined') (function app() {
   function stopDemo() { clearInterval(demoTimer); demoTimer = null; raw.running = false; rt.running = false; updateRtButtons(); }
   window.addEventListener('message', (e) => { if (e.data === 'bpi-demo-start') startDemo(); if (e.data === 'bpi-demo-stop') stopDemo(); });
   if (/[?&]demo=1/.test(location.search)) setTimeout(startDemo, 300);
+  loadRecords().then(() => renderData());
   window.addEventListener('load', () => { renderData(); drawRt(); });
   renderData();
 })();
