@@ -71,11 +71,17 @@
   nav .ndot.on{display:block}
   #dot_conn{outline:2px solid rgba(255,59,59,.75);animation:nping 1.6s ease-out infinite}   /* 接続中：波紋（赤い輪が広がって消える） */
   @keyframes nping{0%{outline-offset:0;outline-color:rgba(255,59,59,.8)}100%{outline-offset:11px;outline-color:rgba(255,59,59,0)}}
-  #dot_rt{width:10px;height:10px;background:rgba(255,59,59,.75);box-shadow:0 0 5px 3px rgba(255,59,59,.45);animation:nbeat 1s infinite}   /* 測定中：心拍（赤のぼかし）。周期は脈拍に合わせる */
+  #dot_rt,#rtLive .bdot{width:10px;height:10px;background:rgba(255,59,59,.75);box-shadow:0 0 5px 3px rgba(255,59,59,.45);animation:nbeat 1s infinite}   /* 測定中：心拍（赤のぼかし）。周期は脈拍に合わせる */
   @keyframes nbeat{0%{transform:translate(-50%,-50%) scale(1);opacity:.75;animation-timing-function:cubic-bezier(.3,0,.4,1)}
     22%{transform:translate(-50%,-50%) scale(1.8);opacity:1;animation-timing-function:cubic-bezier(.4,0,.3,1)}
     75%,100%{transform:translate(-50%,-50%) scale(1);opacity:.75}}
-  @media (prefers-reduced-motion: reduce){nav .ndot{animation:none}}
+  #rtLive{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:7px;pointer-events:none}   /* 開始ボタン行の中央「取得中」 */
+  #rtLive[hidden]{display:none}
+  #rtLive .bdot{position:relative;display:block;border-radius:50%;top:auto;left:auto}
+  #rtLive .bdot{animation-name:nbeat2}
+  @keyframes nbeat2{0%{transform:scale(1);opacity:.75;animation-timing-function:cubic-bezier(.3,0,.4,1)}22%{transform:scale(1.8);opacity:1;animation-timing-function:cubic-bezier(.4,0,.3,1)}75%,100%{transform:scale(1);opacity:.75}}
+  #rtLive b{font-size:12px;font-weight:600;color:#e53935;line-height:1;letter-spacing:.1em}
+  @media (prefers-reduced-motion: reduce){nav .ndot,#rtLive .bdot{animation:none}}
   section.page{display:none} section.page.act{display:block}
   .kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
   .kpi{background:var(--bg);border-radius:10px;padding:8px 6px;text-align:center}
@@ -266,7 +272,8 @@
 <!-- ============ リアルタイム ============ -->
 <section class="page" id="p-rt">
   <div class="card" id="rtTop">
-    <div class="row" style="flex-wrap:nowrap;gap:6px">
+    <div class="row" style="flex-wrap:nowrap;gap:6px;position:relative">
+      <span id="rtLive" hidden aria-live="polite"><i class="bdot"></i><b>取得中</b></span>
       <button id="btnRtStart" disabled style="min-height:34px;padding:4px 14px;font-size:14px">開始</button>
       <button class="sec" id="btnRtStop" disabled style="min-height:34px;padding:4px 14px;font-size:14px">停止</button>
       <span style="margin-left:auto;display:inline-flex;gap:4px;align-items:center;flex:none">
@@ -1460,7 +1467,8 @@ if (typeof document !== 'undefined') (function app() {
   const rt = {running:false, list:[], last:null};
   const raw = {running:false, pts:[], t0:0, n:0};
   function updateRtButtons() {
-    $('dot_rt').classList.toggle('on', !!(rt.running || raw.running));   // リアルタイム測定中・生波形の表示中は赤い点
+    $('dot_rt').classList.toggle('on', !!(rt.running || raw.running));
+    $('rtLive').hidden = !(rt.running || raw.running);   // 開始ボタン行の中央にも「取得中」とドクン   // リアルタイム測定中・生波形の表示中は赤い点
     const c = connected();
     const busy = !!(typeof dl !== 'undefined' && dl.active);   // データ取得中はリアルタイム・生波形を始められない
     $('btnRtStart').disabled = !c || rt.running || busy; $('btnRtStop').disabled = !c || !rt.running;
@@ -1588,7 +1596,7 @@ if (typeof document !== 'undefined') (function app() {
     if (p.hr >= 30 && p.hr <= 200) {   // 赤い点のドクンを脈拍のリズムに合わせる（細かくばらつくので最近8回の平均）
       beatHr.push(p.hr); if (beatHr.length > 8) beatHr.shift();
       const m = Math.round(beatHr.reduce((a, b) => a + b, 0) / beatHr.length);
-      if (m !== beatHr.last) { beatHr.last = m; $('dot_rt').style.animationDuration = (60 / m).toFixed(2) + 's'; }
+      if (m !== beatHr.last) { beatHr.last = m; const d = (60 / m).toFixed(2) + 's'; $('dot_rt').style.animationDuration = d; document.querySelector('#rtLive .bdot').style.animationDuration = d; }
     }
     $('rN').textContent = rt.list.length;
     if (!(rt.stopAt && Date.now() - rt.stopAt < 4000 && !rt.running)) {
