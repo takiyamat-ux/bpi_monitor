@@ -84,7 +84,9 @@
   .stepper input::-webkit-inner-spin-button,.stepper input::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
   .stp{flex:none;width:21px;min-height:0;padding:0;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--accent);font-size:12px;touch-action:manipulation;user-select:none;-webkit-user-select:none}
   .stp:active{background:var(--accent);color:#fff}
-  #chRaw{border-radius:8px;display:block}   /* 生波形のグラフも角を丸く（脈波の形の黒い枠と同じ） */
+  #chRaw{border-radius:8px;display:block}
+  #btnLpf.act{background:var(--accent);color:#fff}
+  .rawmax{flex:none;display:inline-flex;align-items:baseline;gap:4px;color:var(--sub);min-width:76px;justify-content:flex-end}.rawmax b{font-size:15px;color:var(--ink)}   /* 生波形のグラフも角を丸く（脈波の形の黒い枠と同じ） */
   #pulseBox.ecg{background:#000}#pulseBox.ecg .pvals span{color:#fff}#pulseBox.ecg .pvals b{color:#39ff6a;text-shadow:0 0 4px rgba(57,255,106,.6)}
   .pvals{flex:0 0 auto;width:86px;display:flex;flex-direction:column;gap:1px;font-size:12px;color:var(--sub);min-width:70px}
   .pvals div{display:flex;justify-content:space-between;gap:8px}.pvals b{font-size:16px;color:var(--ink)}
@@ -274,7 +276,7 @@
   </div>
   <div class="card" id="rawCard" hidden>
     <div class="row" id="rawHead" style="justify-content:space-between;flex-wrap:nowrap;margin-bottom:2px"><h2 style="margin:0;white-space:nowrap">生波形</h2><span class="row" style="gap:4px;flex:none;flex-wrap:nowrap;margin-left:6px;margin-right:12px"><button class="sec" id="btnRawCsv" style="min-height:30px;padding:4px 7px;font-size:12px">CSV保存</button><button class="sec" id="btnRawWinReset" style="min-height:30px;padding:4px 7px;font-size:12px">幅5秒</button></span><div class="ledov" id="ledOv" style="margin-left:auto"><span>LED電流</span><span class="stepper"><input type="number" inputmode="decimal" step="any" id="rawLed"><button type="button" class="stp" data-d="-1" aria-label="減らす">◀</button><button type="button" class="stp" data-d="1" aria-label="増やす">▶</button></span></div></div>
-    <div class="row" style="flex-wrap:nowrap;gap:8px;font-size:12px"><span class="muted" id="rawRate" style="flex:none;white-space:nowrap"></span><span class="muted" id="rawWin" style="flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px"></span></div>
+    <div class="row" style="flex-wrap:nowrap;gap:8px;font-size:12px"><span class="muted" id="rawRate" style="flex:none;white-space:nowrap"></span><span class="muted" id="rawWin" style="flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px"></span><button class="sec" id="btnLpf" style="flex:none;min-height:26px;padding:1px 8px;font-size:12px">LPF</button><span class="rawmax"><span>MAX</span><b id="rawMax">–</b></span></div>
     <p class="hint">生波形の開始・停止は、上の「リアルタイム測定」の右側にある「生波形 開始」「停止」で行います。本体のデバッグ機能（PPG の AD 値を BLE で送る）を使います。ファーム Ver4.12 以降は 100 点/秒で届き、直近の約 5 秒を表示します。グラフの上で 2 本指のピンチ（パソコンはホイール）で表示する時間の幅を 1〜30 秒に変えられます（「幅5秒」で 5 秒に戻ります）。グラフをタップ（クリック）すると一時停止し、横にスワイプ（ドラッグ）すると最大 60 秒前までさかのぼれます。もう一度タップで再開します。「CSV保存」で、今グラフに出ている範囲の波形（時刻・経過秒・AD 値）を CSV に保存します。Ver4.11 以前のファームは約 2 分に 1 点しか届きません。<br>ファーム Ver4.13 以降は、リアルタイムの表示中も生波形を ON／OFF できます（OFF のときは本体は生波形を送らないので、消費電力は増えません）。Ver4.12 以前は同時に動かせないため、生波形を始めるとリアルタイムは自動で止まります。</p>
     <div class="chartwrap"><canvas id="chRaw" height="156" style="touch-action:pan-y"></canvas>
     </div>
@@ -325,6 +327,8 @@
   <div class="card">
     <h2>表示</h2>
     <label style="display:flex;align-items:center;gap:8px;font-size:14px"><input type="checkbox" id="ecgStyle"> 脈波の形と生波形を心電図風（黒背景・緑の線）で表示</label>
+    <label style="display:flex;align-items:center;gap:8px;font-size:14px;margin-top:8px">生波形の LPF（移動平均の点数）<input type="number" inputmode="numeric" id="lpfN" min="2" max="50" step="1" style="width:70px"></label>
+    <p class="hint">生波形の「LPF」を押すと、ここで決めた点数の移動平均で表示します（100 点/秒なので 5 点＝0.05 秒）。表示だけの変更で、CSV 保存は元の値です。</p>
   </div>
 </section>
 </main>
@@ -609,6 +613,7 @@ if (typeof document !== 'undefined') (function app() {
   const $ = (id) => document.getElementById(id);
   const LS_SET = 'bpi_settings_v1', LS_REC = 'bpi_records_v1';
   // 脈波の形・生波形を心電図風に描くか（最初は ON。設定画面の「表示」で切り替え、選んだ状態を覚える）
+  const lpf = Object.assign({on: false, n: 5}, load('bpi_lpf_v1', {}));   // 生波形の LPF（移動平均）。点数は設定画面で、最初は 5
   const ecg = {on: (() => { try { return localStorage.getItem('bpi_ecg_v1') !== '0'; } catch (e) { return true; } })()};
 
   // ---------------- 状態 ----------------
@@ -1638,7 +1643,17 @@ if (typeof document !== 'undefined') (function app() {
   function clampOff() { raw.off = Math.max(0, Math.min(raw.off, rawSrc().length - Math.round(raw.win))); }
   function drawRaw() {
     const w = Math.round(raw.win), src = rawSrc(); clampOff();
-    const end = src.length - Math.round(raw.off), pts = src.slice(Math.max(0, end - w), end);
+    const end = src.length - Math.round(raw.off);
+    let pts = src.slice(Math.max(0, end - w), end);
+    if (lpf.on && lpf.n > 1) {   // LPF: 移動平均（その点と前の n-1 点）。区間の始めも前のデータを使って計算する
+      const st = Math.max(0, end - w - lpf.n + 1), seg = src.slice(st, end), out = []; let sum = 0;
+      seg.forEach((p, i) => { sum += p[1]; if (i >= lpf.n) sum -= seg[i - lpf.n][1]; const k = Math.min(i + 1, lpf.n); out.push([p[0], Math.round(sum / k)]); });
+      pts = out.slice(out.length - pts.length);
+    }
+    // 約 1 拍ぶん（脈拍から。わからなければ 1 秒）の最大値。表示の右端（最新）から数える
+    const beat = Math.round(RAW_HZ * 60 / ((rt.last && rt.last.hr > 30) ? rt.last.hr : 60));
+    const tail = pts.slice(-beat);
+    $('rawMax').textContent = tail.length ? Math.max(...tail.map(p => p[1])) : '–';
     const ws = `幅${(raw.win / RAW_HZ).toFixed(raw.win < 1000 ? 1 : 0)}秒`;
     $('rawWin').textContent = raw.paused
       ? `⏸ 停止中 ${ws}${raw.off >= 1 ? ` ・${(raw.off / RAW_HZ).toFixed(1)}秒前` : ''}`   // 1 行に収まるよう短く（操作の説明はヘルプに）
@@ -1967,6 +1982,9 @@ if (typeof document !== 'undefined') (function app() {
   window.addEventListener('resize', () => { renderData(); drawRt(); drawPulse(); drawRaw(); });
   initRawLed();   // STEPS などの準備が済んでから
   $('ecgStyle').checked = ecg.on;
+  $('btnLpf').classList.toggle('act', lpf.on); $('lpfN').value = lpf.n;
+  $('btnLpf').onclick = () => { lpf.on = !lpf.on; $('btnLpf').classList.toggle('act', lpf.on); save('bpi_lpf_v1', lpf); reqDrawRaw(); };
+  $('lpfN').onchange = () => { const v = Math.round(+$('lpfN').value); lpf.n = Math.min(50, Math.max(2, Number.isFinite(v) ? v : 5)); $('lpfN').value = lpf.n; save('bpi_lpf_v1', lpf); reqDrawRaw(); };
   $('ecgStyle').onchange = () => { ecg.on = $('ecgStyle').checked; try { localStorage.setItem('bpi_ecg_v1', ecg.on ? '1' : '0'); } catch (e) {} drawPulse(); drawRaw(); };
   updateRtButtons();   // LED電流の欄を最初の置き場所（脈波の形）へ
   // ---- 表示確認用のデモ（本体なしで、リアルタイムと生波形の画面を動かす）。スマホ表示の確認ページから呼ぶ
