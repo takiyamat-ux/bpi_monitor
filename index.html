@@ -91,6 +91,7 @@
   .kpi .l{font-size:11px;color:var(--sub)}
   .kpis.slim .kpi{padding:1px 6px;display:flex;align-items:baseline;justify-content:center;gap:6px}
   .kpis.slim .kpi .v{font-size:17px;line-height:1.3}
+  .estbox[hidden]{display:none}
   .estbox{margin-top:6px;padding:4px 8px;border:1px dashed var(--line,#ccc);border-radius:8px;font-size:12px;line-height:1.45}
   .estnow{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
   .estnow .estl{color:var(--sub);font-size:11px}
@@ -306,7 +307,7 @@
       <div class="kpi"><div class="v" id="rHr">–</div><div class="l">HR</div></div>
       <div class="kpi"><div class="v" id="rN">0</div><div class="l">受信数</div></div>
     </div>
-    <div id="estBox" class="estbox"><div class="estnow"><span class="estl">EST</span><b id="rEst">–</b><span id="rEstTxt" class="muted">–</span><span id="rEstLv" class="estlv"></span></div><div id="rEstSum" class="estsum"></div></div>
+    <div id="estBox" class="estbox" hidden><div class="estnow"><span class="estl">EST</span><b id="rEst">–</b><span id="rEstTxt" class="muted">–</span><span id="rEstLv" class="estlv"></span></div><div id="rEstSum" class="estsum"></div></div>
   </div>
   <div class="card" id="pulseCard">
     <div class="row" id="pulseHead" style="justify-content:space-between;flex-wrap:nowrap;margin-bottom:2px"><h2 style="margin:0;white-space:nowrap">脈波の形（推定）</h2></div>
@@ -370,6 +371,7 @@
   <div class="card">
     <h2>表示</h2>
     <label style="display:flex;align-items:center;gap:8px;font-size:14px"><input type="checkbox" id="ecgStyle"> 脈波の形と生波形を心電図風（黒背景・緑の線）で表示</label>
+    <label style="display:flex;align-items:center;gap:8px;font-size:14px;margin-top:8px"><input type="checkbox" id="f_debug"> デバッグモード（リアルタイム画面に EST の欄を表示。通常は OFF）</label>
     <label style="display:flex;align-items:center;gap:8px;font-size:14px;margin-top:8px">生波形の LPF（移動平均の点数）<input type="number" inputmode="numeric" id="lpfN" min="2" max="50" step="1" style="width:70px"></label>
     <p class="hint">生波形の「LPF」を押すと、ここで決めた点数の移動平均で表示します（最初は 10 点。100 点/秒なので 10 点＝0.1 秒）。表示だけの変更で、CSV 保存は元の値です。</p>
   </div>
@@ -479,6 +481,7 @@ const BPI = (() => {
     const s = {};
     for (const p of DEV_PARAMS) s[p.key] = p.def;
     for (const p of APP_PARAMS) s[p.key] = p.def;
+    s.autoTh = 1;   // 自動しきい値（ファーム Ver4.24 以降）。新しいアプリの初期値は ON
     return s;
   }
 
@@ -2010,10 +2013,25 @@ if (typeof document !== 'undefined') (function app() {
     const h = document.createElement('h3'); h.className = 'subh'; h.textContent = title; $('devFields').appendChild(h);
     const g = document.createElement('div'); g.className = 'grid3'; $('devFields').appendChild(g);
     keys.forEach(k => field(BPI.DEV_PARAMS.find(p => p.key === k), g));
+    if (title === 'PPG調整') {   // 自動しきい値の ON/OFF（ファーム Ver4.24 以降。LED点灯数の命令 A3 の上位バイトで送る）
+      const c = document.createElement('label'); c.className = 'chk'; c.style.marginTop = '6px';
+      c.innerHTML = '<input type="checkbox" id="f_autoTh"><span>自動しきい値（ファーム Ver4.24 以降。脈波の真ん中の高さに合わせて、スレッショルドを自動で動かします。オフセットは設定値のまま）</span>';
+      $('devFields').appendChild(c);
+    }
+  });
+  $('f_autoTh').addEventListener('change', (e) => {
+    settings.autoTh = e.target.checked ? 1 : 0; save(LS_SET, settings);
+    dirtyDev = true; $('sendStatus').textContent = '変更をアプリに保存しました（本体にはまだ送っていません）';
   });
   BPI.APP_PARAMS.forEach(p => field(p, $('appFields')));
+  // デバッグ表示（EST の欄）。設定の組とは別に端末に覚える。初期値は OFF
+  const LS_DBG = 'bpi_debug_v1';
+  function applyDebug(on) { $('estBox').hidden = !on; $('f_debug').checked = !!on; }
+  applyDebug(load(LS_DBG, 0));
+  $('f_debug').addEventListener('change', (e) => { save(LS_DBG, e.target.checked ? 1 : 0); applyDebug(e.target.checked); });
   function renderSettings() {
     for (const p of [...BPI.DEV_PARAMS, ...BPI.APP_PARAMS]) $('f_' + p.key).value = settings[p.key];
+    $('f_autoTh').checked = !!settings.autoTh;
     if (window.syncRawLed) window.syncRawLed();
     $('alphaNow').textContent = `今の設定では α = ${(BPI.alphaEff(settings) / 100).toFixed(2)}、α2 = ${(BPI.alpha2Eff(settings) / 100).toFixed(2)}。`;
   }
@@ -2129,6 +2147,8 @@ if (typeof document !== 'undefined') (function app() {
     for (const p of BPI.DEV_PARAMS) {
       if (p.key === 'ledPwm') continue;                         // LED 電流と PWM は 1 つの命令（0xA4）
       if (p.key === 'ledDc') items.push({keys: ['ledDc', 'ledPwm'], code: 0xA4, bytes: BPI.cmd.setLed(settings.ledPwm, settings.ledDc), label: 'LED電流/PWM'});
+      // Ver4.24: LED点灯数（A3）の上位バイトに自動しきい値の ON/OFF を入れる（Ver4.23 以前のファームは上位バイトを無視する）
+      else if (p.key === 'ledColor') items.push({keys: [p.key], code: p.code, bytes: BPI.cmd.setU16(p.code, (settings.autoTh ? 0x100 : 0) | Math.round(settings[p.key])), label: p.label + (settings.autoTh ? '＋自動しきい値ON' : '')});
       else items.push({keys: [p.key], code: p.code, bytes: BPI.cmd.setU16(p.code, Math.round(settings[p.key])), label: p.label});
     }
     for (let i = 0; i < items.length; i++) {
