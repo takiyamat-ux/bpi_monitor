@@ -1632,14 +1632,14 @@ if (typeof document !== 'undefined') (function app() {
   function resetAvg() { Object.assign(avg, {n: 0, bpn: 0, hr: 0, nb: 0, nh: 0, items: []}); showAvg(); estReset(); }
   // ---- デバッグ用: EST の表示（ファーム Ver4.17 以降）
   // EST = 10 × 血圧（BPN）の番号 + 脈拍（HR）の番号。0 = 両方とも検出、99 = 記録を始められなかった
-  const EST_BPN = {1: '主波の山なし', 2: '主波の頂点なし', 3: '反射波なし', 4: '反射波が近すぎ', 5: '体動キャンセル（高さ不足）', 6: '波高比1.02以下', 7: 'BPN範囲外', 8: '体動（BASEの変化）', 10: 'BPNの急変'};
-  const EST_HR = {1: '1拍目 立ち上がりなし', 2: '1拍目 立ち下がりなし', 3: '1拍目 頂点なし', 4: '2拍目 立ち上がりなし', 5: '2拍目 立ち下がりなし', 6: '2拍目 頂点なし', 7: '頂点の高さの差≧300', 8: '頂点の位置', 9: '取り消し（体動・範囲外・急変・間隔）'};
+  const EST_BPN = {1: '主波の山なし', 2: '主波の頂点なし', 3: '反射波なし', 4: '反射波が近すぎ', 5: '体動キャンセル（高さ不足）', 6: '波高比1.02以下', 7: 'BPN範囲外', 8: '体動（BASEの変化）', 10: 'BPNの急変', 11: '振幅不足'};
+  const EST_HR = {1: '1拍目 立ち上がりなし', 2: '1拍目 立ち下がりなし', 3: '1拍目 頂点なし', 4: '2拍目 立ち上がりなし', 5: '2拍目 立ち下がりなし', 6: '2拍目 頂点なし', 7: '頂点の高さの差≧300', 8: '頂点の位置', 9: '取り消し（範囲外・急変・間隔）'};
   const estCnt = {n: 0, rec: 0, bOk: 0, hOk: 0, b: {}, h: {}};
   function estReset() { Object.assign(estCnt, {n: 0, rec: 0, bOk: 0, hOk: 0, b: {}, h: {}}); $('rEst').textContent = '–'; $('rEstTxt').textContent = '–'; $('rEstSum').textContent = ''; $('rEstLv').textContent = ''; }
   function estText(e) {
     if (e == null || e === '' || e === 255) return '–';
     if (e === 99) return '記録を始められなかった（しきい値をまたがない）';
-    if (e > 89 && !(e >= 100 && e <= 109)) return '（不明な値）';   // 100〜109: ファーム Ver4.21 の BPN の急変
+    if (e > 89 && !(e >= 100 && e <= 119)) return '（不明な値）';   // 100〜109: Ver4.21 の BPN の急変、110〜119: Ver4.22 の振幅不足
     const b = Math.floor(e / 10), h = e % 10;
     return '血圧: ' + (b ? EST_BPN[b] : 'OK') + ' ／ 脈拍: ' + (h ? EST_HR[h] : 'OK');
   }
@@ -1649,9 +1649,9 @@ if (typeof document !== 'undefined') (function app() {
     // ファーム Ver4.18 以降は、血圧が失敗した回も MAX1・BASE が届く
     const lv = $('rEstLv');
     // しきい値: ファーム Ver4.19 以降のリアルタイムは 4000、それより前は 4500
-    if (p && p.max > 0 && p.min > 0 && e !== 99) { const sum = p.max + p.min, th = fwT >= 419 ? 4000 : 4500; lv.textContent = `MAX1+BASE ${sum}`; lv.classList.toggle('low', sum <= th); }
+    if (p && p.max > 0 && p.min > 0 && e !== 99) { const sum = p.max + p.min, th = fwT >= 419 ? 4000 : 4500; lv.textContent = `MAX1+BASE ${sum}（真ん中 ${Math.round(sum / 2)}・振幅 ${p.max - p.min}）`; lv.classList.toggle('low', sum <= th); }
     else { lv.textContent = ''; lv.classList.remove('low'); }
-    if (typeof e !== 'number' || e === 255 || (e > 89 && e !== 99 && !(e >= 100 && e <= 109))) return;
+    if (typeof e !== 'number' || e === 255 || (e > 89 && e !== 99 && !(e >= 100 && e <= 119))) return;
     estCnt.n++;
     if (e === 99) estCnt.rec++;
     else {
