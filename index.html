@@ -96,6 +96,8 @@
   .estnow .estl{color:var(--sub);font-size:11px}
   .estnow b{font-size:16px;font-variant-numeric:tabular-nums;min-width:2.2em}
   .estsum{color:var(--sub);font-size:11px}
+  .estlv{font-size:11px;color:var(--sub);font-variant-numeric:tabular-nums}
+  .estlv.low{color:var(--accent2);font-weight:600}
   .estsum b{color:var(--ink,inherit);font-weight:600}
   canvas{width:100%;display:block}
   .chartwrap{position:relative}
@@ -304,7 +306,7 @@
       <div class="kpi"><div class="v" id="rHr">–</div><div class="l">HR</div></div>
       <div class="kpi"><div class="v" id="rN">0</div><div class="l">受信数</div></div>
     </div>
-    <div id="estBox" class="estbox"><div class="estnow"><span class="estl">EST</span><b id="rEst">–</b><span id="rEstTxt" class="muted">–</span></div><div id="rEstSum" class="estsum"></div></div>
+    <div id="estBox" class="estbox"><div class="estnow"><span class="estl">EST</span><b id="rEst">–</b><span id="rEstTxt" class="muted">–</span><span id="rEstLv" class="estlv"></span></div><div id="rEstSum" class="estsum"></div></div>
   </div>
   <div class="card" id="pulseCard">
     <div class="row" id="pulseHead" style="justify-content:space-between;flex-wrap:nowrap;margin-bottom:2px"><h2 style="margin:0;white-space:nowrap">脈波の形（推定）</h2></div>
@@ -1632,7 +1634,7 @@ if (typeof document !== 'undefined') (function app() {
   const EST_BPN = {1: '主波の山なし', 2: '主波の頂点なし', 3: '反射波なし', 4: '反射波が近すぎ', 5: '体動キャンセル', 6: '波高比1.02以下', 7: 'BPN範囲外'};
   const EST_HR = {1: '1拍目 立ち上がりなし', 2: '1拍目 立ち下がりなし', 3: '1拍目 頂点なし', 4: '2拍目 立ち上がりなし', 5: '2拍目 立ち下がりなし', 6: '2拍目 頂点なし', 7: '頂点の高さの差≧300', 8: '頂点の位置', 9: '拍の間隔が短い'};
   const estCnt = {n: 0, rec: 0, bOk: 0, hOk: 0, b: {}, h: {}};
-  function estReset() { Object.assign(estCnt, {n: 0, rec: 0, bOk: 0, hOk: 0, b: {}, h: {}}); $('rEst').textContent = '–'; $('rEstTxt').textContent = '–'; $('rEstSum').textContent = ''; }
+  function estReset() { Object.assign(estCnt, {n: 0, rec: 0, bOk: 0, hOk: 0, b: {}, h: {}}); $('rEst').textContent = '–'; $('rEstTxt').textContent = '–'; $('rEstSum').textContent = ''; $('rEstLv').textContent = ''; }
   function estText(e) {
     if (e == null || e === '' || e === 255) return '–';
     if (e === 99) return '記録を始められなかった（しきい値をまたがない）';
@@ -1640,8 +1642,13 @@ if (typeof document !== 'undefined') (function app() {
     const b = Math.floor(e / 10), h = e % 10;
     return '血圧: ' + (b ? EST_BPN[b] : 'OK') + ' ／ 脈拍: ' + (h ? EST_HR[h] : 'OK');
   }
-  function estAdd(e) {
+  function estAdd(e, p) {
     $('rEst').textContent = (e == null || e === 255) ? '–' : e; $('rEstTxt').textContent = estText(e);
+    // 体動キャンセルの判定（ライブラリ: BASE > 4500 − MAX1 でないと落ちる）を見るため、MAX1 + BASE を出す。
+    // ファーム Ver4.18 以降は、血圧が失敗した回も MAX1・BASE が届く
+    const lv = $('rEstLv');
+    if (p && p.max > 0 && p.min > 0 && e !== 99) { const sum = p.max + p.min; lv.textContent = `MAX1+BASE ${sum}`; lv.classList.toggle('low', sum <= 4500); }
+    else { lv.textContent = ''; lv.classList.remove('low'); }
     if (typeof e !== 'number' || e === 255 || (e > 79 && e !== 99)) return;
     estCnt.n++;
     if (e === 99) estCnt.rec++;
@@ -1676,7 +1683,7 @@ if (typeof document !== 'undefined') (function app() {
       beatHr.target = m;   // 実際の切り替えは、拍の切れ目（丸が元の大きさに戻ったとき）に少しずつ行う
     }
     $('rN').textContent = rt.list.length;
-    if (!(rt.stopAt && Date.now() - rt.stopAt < 4000 && !rt.running)) estAdd(p.est);   // 止めた直後に遅れて届いた分は数えない
+    if (!(rt.stopAt && Date.now() - rt.stopAt < 4000 && !rt.running)) estAdd(p.est, p);   // 止めた直後に遅れて届いた分は数えない
     if (!(rt.stopAt && Date.now() - rt.stopAt < 4000 && !rt.running)) {
       if (p.bpn > 0) { avg.nb++; avg.bpn += p.bpn; avg.items.push({bpn: p.bpn, max: p.max, min: p.min, hr: p.hr}); }
       if (p.hr > 0) { avg.nh++; avg.hr += p.hr; }
