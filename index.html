@@ -206,6 +206,8 @@
       <div class="kpi"><div class="v" id="kCount">–</div><div class="l">記録件数</div></div>
       <div class="kpi"><div class="v" id="kTime" style="font-size:13px;line-height:2.4">–</div><div class="l">本体の時刻</div></div>
     </div>
+    <div class="muted" style="margin-top:6px">ファーム: <b id="kFw">–</b></div>
+    <p class="hint">接続すると、本体の時刻をスマホに合わせ、ファームのバージョンを読みます（バージョンを返すのはファーム Ver4.18 以降。それより前は「Ver4.17 以前」と表示します）。</p>
   </div>
   <div class="card">
     <details>
@@ -429,6 +431,7 @@ const BPI = (() => {
     enterNormal:   ()  => withCrc([0xC9, 0x00]),
     fastSend:      ()  => withCrc([0xD1, 0x01]),      // 次の一括送信を高速に（ファーム Ver4.16 以降。古いファームは無視する）      // ノーマルモード（90 秒おきの測定）に移る
     setTime:       (d) => withCrc([0xCB, 0x00, ...dateBytes(d)]),
+    version:       ()  => withCrc([0xD2, 0x00]),      // ファーム Ver4.18 以降: バージョン文字列を返す（それより前は無視して返事なし）
   };
 
   // ---- 本体に送る設定（コマンドコード）
@@ -538,6 +541,7 @@ const BPI = (() => {
     if (t === 0xC2 && b[1] === 0xFF && b.length <= 4) return {type:'rawStopAck', ok:true};   // 生波形の停止の応答（ファームの CRC が合わないので見ない）
     if (t === 0xC6 && b.length === 5) return {type: b[1] === 0x01 ? 'count' : 'usage', ok, v:be16(b,2)};
     if (t === 0xCA && b.length === 3) return {type:'battery', ok, v:b[1]};
+    if (t === 0xD2 && b[1] === 0x00 && b.length >= 4) return {type:'version', ok, text:String.fromCharCode(...b.subarray(2, b.length - 1))};
     if (t >= 0xA0 && t <= 0xAF && b.length === 3) return {type:'ack', ok, code:t, result:b[1]};
     if (b.length === 4 && b[1] === 0xCB) return {type:'ack', ok, code:0xCB00, result:b[2]};
     return {type:'unknown', ok};
@@ -857,6 +861,7 @@ if (typeof document !== 'undefined') (function app() {
       log('接続しました ' + (dev.name || '') + ' ' + dev.id);
       raw.rtOk = undefined;   // ファームが変わっているかもしれないので、リアルタイムと生波形を同時に送れるかは接続ごとに確かめ直す
       send(BPI.cmd.battery(), '電池残量');
+      afterConnect();
     } catch (e) {
       log('接続エラー: ' + e.name + ' / ' + e.message);
       chWrite = chNotify = null;
@@ -907,6 +912,20 @@ if (typeof document !== 'undefined') (function app() {
     updateRtButtons();
   }
   function connected() { return !!chWrite; }
+  // 接続した直後: 時刻合わせ（CB 00）→ 本体の時刻を読む → ファームのバージョンを読む（D2 00、Ver4.18 以降だけ返事あり）
+  let fwTimer = null;
+  async function afterConnect() {
+    const wait = (ms) => new Promise(r => setTimeout(r, ms));
+    $('kFw').textContent = '確認中…';
+    await wait(300); if (!connected()) return;
+    await send(BPI.cmd.setTime(new Date()), '時刻合わせ（接続時）');
+    await wait(400); if (!connected()) return;
+    await send(BPI.cmd.health(), '本体の時刻');
+    await wait(300); if (!connected()) return;
+    clearTimeout(fwTimer);
+    fwTimer = setTimeout(() => { fwTimer = null; if (connected()) $('kFw').textContent = 'Ver4.17 以前（バージョンを返さないファーム）'; }, 2000);
+    await send(BPI.cmd.version(), 'ファームのバージョン');
+  }
 
   function onNotify(ev) {
     const b = new Uint8Array(ev.target.value.buffer.slice(ev.target.value.byteOffset, ev.target.value.byteOffset + ev.target.value.byteLength));
@@ -924,6 +943,7 @@ if (typeof document !== 'undefined') (function app() {
       case 'ack': onAck(p); break;
       case 'eraseAck': onEraseAck(); break;
       case 'rawStopAck': break;
+      case 'version': clearTimeout(fwTimer); fwTimer = null; $('kFw').textContent = p.text.replace(/^B704CS_V[\d.]+_T(\d)(\d+)$/, (m, a, b) => `Ver${a}.${b}（${m}）`); break;
     }
   }
 
