@@ -55,10 +55,12 @@
   #btnHelp{flex:none;min-height:30px;width:30px;padding:0;border-radius:50%;border:1.5px solid rgba(255,255,255,.75);background:transparent;color:#fff;font-weight:700;font-size:15px;line-height:1}
   #btnHelp[aria-pressed=true]{background:#fff;color:var(--accent);border-color:#fff}
   .warnbox{background:#fff7e6;border:1px solid #f0d199;color:#6b4a00;border-radius:9px;padding:9px 11px;font-size:13px;line-height:1.6}
-  /* 下の画面切り替え: Safari の白いバーと見分けがつくよう、薄い緑の地・上に濃い緑の線・上向きの影を付ける */
-  nav{position:fixed;left:0;right:0;bottom:0;z-index:6;background:#dcebea;border-top:2px solid var(--accent);
-    box-shadow:0 -3px 10px rgba(15,110,110,.18);
-    display:flex;padding-bottom:calc(env(safe-area-inset-bottom) + 4px)}
+  /* 下の画面切り替え: 薄い緑の地・上向きの影で、Safari のバーと見分けやすくする（線は入れない）。
+     iPhone の Safari は画面のいちばん下の色で自分のバーを染めるので、いちばん下（8px）だけ白にしてバーを白のままにする */
+  nav{position:fixed;left:0;right:0;bottom:0;z-index:6;
+    background:linear-gradient(#dcebea,#dcebea) top/100% calc(100% - env(safe-area-inset-bottom) - 8px) no-repeat,#fff;
+    border-top:0;box-shadow:0 -3px 10px rgba(15,110,110,.18);
+    display:flex;padding-bottom:calc(env(safe-area-inset-bottom) + 8px)}
   nav button{flex:1;background:none;border:none;color:#4f6563;border-radius:0;padding:6px 0 8px;font-size:11.5px;min-height:60px;display:flex;justify-content:center;align-items:center;-webkit-tap-highlight-color:transparent}
   /* 案A: 選んでいる画面は緑の楕円に白抜き。アイコンは線の絵 */
   nav button .pill{display:flex;flex-direction:column;align-items:center;gap:1px;padding:4px 0;width:80px;box-sizing:border-box;border-radius:14px;white-space:nowrap;transition:background .15s,color .15s,transform .1s}
