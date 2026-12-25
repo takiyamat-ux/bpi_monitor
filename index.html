@@ -87,6 +87,12 @@
   .kpi .l{font-size:11px;color:var(--sub)}
   .kpis.slim .kpi{padding:1px 6px;display:flex;align-items:baseline;justify-content:center;gap:6px}
   .kpis.slim .kpi .v{font-size:17px;line-height:1.3}
+  .estbox{margin-top:6px;padding:4px 8px;border:1px dashed var(--line,#ccc);border-radius:8px;font-size:12px;line-height:1.45}
+  .estnow{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+  .estnow .estl{color:var(--sub);font-size:11px}
+  .estnow b{font-size:16px;font-variant-numeric:tabular-nums;min-width:2.2em}
+  .estsum{color:var(--sub);font-size:11px}
+  .estsum b{color:var(--ink,inherit);font-weight:600}
   canvas{width:100%;display:block}
   .chartwrap{position:relative}
   .legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--sub);margin:4px 0 6px}
@@ -112,7 +118,7 @@
   .stp:active{background:var(--accent);color:#fff}
   #chRaw{border-radius:8px;display:block}
   #btnLpf.act{background:var(--accent);color:#fff}
-  .rawmax{flex:none;display:inline-flex;align-items:baseline;gap:4px;color:var(--sub);min-width:76px;justify-content:flex-end}.rawmax b{font-size:15px;color:var(--ink)}   /* 生波形のグラフも角を丸く（脈波の形の黒い枠と同じ） */
+  .rawmax{flex:none;display:inline-flex;align-items:baseline;gap:4px;color:var(--sub)}.rawmax b{font-size:15px;color:var(--ink);display:inline-block;width:5ch;text-align:right;font-variant-numeric:tabular-nums}   /* MAX の数字は固定幅（桁数で位置が動かない） */   /* 生波形のグラフも角を丸く（脈波の形の黒い枠と同じ） */
   #pulseBox.ecg{background:#000}#pulseBox.ecg .pvals span{color:#fff}#pulseBox.ecg .pvals b{color:#39ff6a;text-shadow:0 0 4px rgba(57,255,106,.6)}
   .pvals{flex:0 0 auto;width:86px;display:flex;flex-direction:column;gap:1px;font-size:12px;color:var(--sub);min-width:70px}
   .pvals div{display:flex;justify-content:space-between;gap:8px}.pvals b{font-size:16px;color:var(--ink)}
@@ -279,7 +285,7 @@
         <button class="sec" id="btnRawStop" disabled style="font-size:12px;padding:4px 8px;min-height:34px">停止</button>
       </span>
     </div>
-    <p class="hint">本体がリアルタイムモードに入り、1 回の解析ごと（数秒ごと）に結果が届きます。電池が 10% 未満になると本体側で停止します。</p>
+    <p class="hint">本体がリアルタイムモードに入り、1 回の解析ごと（数秒ごと）に結果が届きます。電池が 10% 未満になると本体側で停止します。<br>下の枠の EST はデバッグ用です（ファーム Ver4.17 以降）。検出できなかったとき、十の位が血圧、一の位が脈拍のどの判定で落ちたかを表します（0 = 検出できた、99 = 記録を始められなかった）。回数は「停止」で 0 に戻ります。</p>
     <div class="kpis slim" style="margin-top:8px;grid-template-columns:repeat(4,1fr)">
       <div class="kpi"><div class="v" id="aSbp">–</div><div class="l">平均</div></div>
       <div class="kpi"><div class="v" id="aBpn">–</div><div class="l">平均</div></div>
@@ -292,6 +298,7 @@
       <div class="kpi"><div class="v" id="rHr">–</div><div class="l">HR</div></div>
       <div class="kpi"><div class="v" id="rN">0</div><div class="l">受信数</div></div>
     </div>
+    <div id="estBox" class="estbox"><div class="estnow"><span class="estl">EST</span><b id="rEst">–</b><span id="rEstTxt" class="muted">–</span></div><div id="rEstSum" class="estsum"></div></div>
   </div>
   <div class="card" id="pulseCard">
     <div class="row" id="pulseHead" style="justify-content:space-between;flex-wrap:nowrap;margin-bottom:2px"><h2 style="margin:0;white-space:nowrap">脈波の形（推定）</h2></div>
@@ -1202,6 +1209,11 @@ if (typeof document !== 'undefined') (function app() {
     const pad = Math.max(30e3, (t1 - t0) * 0.01);
     el._ext = [t0 - pad, t1 + pad];
     const homeX = [isoL(el._ext[0]), isoL(el._ext[1])];
+    // 測定中は、拡大していてもその幅のまま最新のデータの位置に自動でスクロールする（停止するまで）
+    if (opt.follow && el._userX) {
+      const [a, b] = el._userX.map(parseL), w = b - a, hi = el._ext[1];
+      el._userX = w < hi - el._ext[0] ? [isoL(hi - w), isoL(hi)] : null;
+    }
     const yMin = opt.yMin || 0;
     el._home = {x: homeX, y: [yMin, yMax]};
     const L = {
@@ -1590,7 +1602,38 @@ if (typeof document !== 'undefined') (function app() {
   // 開始を押してからの平均（測定できなかった回＝BPN 0・HR 0 は除く）。停止でリセット
   // SBP の平均は、届いた BPN などを覚えておき、表示するときに今の設定で計算する（途中で設定を変えても混ざらない）
   const avg = {n: 0, bpn: 0, hr: 0, nb: 0, nh: 0, items: []};
-  function resetAvg() { Object.assign(avg, {n: 0, bpn: 0, hr: 0, nb: 0, nh: 0, items: []}); showAvg(); }
+  function resetAvg() { Object.assign(avg, {n: 0, bpn: 0, hr: 0, nb: 0, nh: 0, items: []}); showAvg(); estReset(); }
+  // ---- デバッグ用: EST の表示（ファーム Ver4.17 以降）
+  // EST = 10 × 血圧（BPN）の番号 + 脈拍（HR）の番号。0 = 両方とも検出、99 = 記録を始められなかった
+  const EST_BPN = {1: '主波の山なし', 2: '主波の頂点なし', 3: '反射波なし', 4: '反射波が近すぎ', 5: '体動キャンセル', 6: '波高比1.02以下', 7: 'BPN範囲外'};
+  const EST_HR = {1: '1拍目 立ち上がりなし', 2: '1拍目 立ち下がりなし', 3: '1拍目 頂点なし', 4: '2拍目 立ち上がりなし', 5: '2拍目 立ち下がりなし', 6: '2拍目 頂点なし', 7: '頂点の高さの差≧300', 8: '頂点の位置', 9: '拍の間隔が短い'};
+  const estCnt = {n: 0, rec: 0, bOk: 0, hOk: 0, b: {}, h: {}};
+  function estReset() { Object.assign(estCnt, {n: 0, rec: 0, bOk: 0, hOk: 0, b: {}, h: {}}); $('rEst').textContent = '–'; $('rEstTxt').textContent = '–'; $('rEstSum').textContent = ''; }
+  function estText(e) {
+    if (e == null || e === '' || e === 255) return '–';
+    if (e === 99) return '記録を始められなかった（しきい値をまたがない）';
+    if (e > 79) return '（不明な値）';
+    const b = Math.floor(e / 10), h = e % 10;
+    return '血圧: ' + (b ? EST_BPN[b] : 'OK') + ' ／ 脈拍: ' + (h ? EST_HR[h] : 'OK');
+  }
+  function estAdd(e) {
+    $('rEst').textContent = (e == null || e === 255) ? '–' : e; $('rEstTxt').textContent = estText(e);
+    if (typeof e !== 'number' || e === 255 || (e > 79 && e !== 99)) return;
+    estCnt.n++;
+    if (e === 99) estCnt.rec++;
+    else {
+      const b = Math.floor(e / 10), h = e % 10;
+      if (b) estCnt.b[b] = (estCnt.b[b] || 0) + 1; else estCnt.bOk++;
+      if (h) estCnt.h[h] = (estCnt.h[h] || 0) + 1; else estCnt.hOk++;
+    }
+    const pc = (k) => Math.round(k / estCnt.n * 100) + '%';
+    const list = (o, names) => Object.keys(o).sort((x, y) => o[y] - o[x]).map(k => names[k] + ' ' + o[k]).join('、') || 'なし';
+    const el = $('rEstSum'); el.textContent = '';
+    const line = (label, text) => { const d = document.createElement('div'); const b = document.createElement('b'); b.textContent = label; d.append(b, ' ' + text); el.append(d); };
+    line(`${estCnt.n} 回中`, `血圧OK ${estCnt.bOk}（${pc(estCnt.bOk)}）・脈拍OK ${estCnt.hOk}（${pc(estCnt.hOk)}）` + (estCnt.rec ? `・記録できず ${estCnt.rec}` : ''));
+    line('血圧NG', list(estCnt.b, EST_BPN));
+    line('脈拍NG', list(estCnt.h, EST_HR));
+  }
   function showAvg() {
     const sbpSum = avg.items.reduce((a, q) => a + BPI.calcSbp(q.bpn, BPI.calcVb(q.max, q.min), q.hr, settings), 0);
     $('aSbp').textContent = avg.nb ? Math.round(sbpSum / avg.nb) : '–';
@@ -1609,6 +1652,7 @@ if (typeof document !== 'undefined') (function app() {
       beatHr.target = m;   // 実際の切り替えは、拍の切れ目（丸が元の大きさに戻ったとき）に少しずつ行う
     }
     $('rN').textContent = rt.list.length;
+    estAdd(p.est);
     if (!(rt.stopAt && Date.now() - rt.stopAt < 4000 && !rt.running)) {
       if (p.bpn > 0) { avg.nb++; avg.bpn += p.bpn; avg.items.push({bpn: p.bpn, max: p.max, min: p.min, hr: p.hr}); }
       if (p.hr > 0) { avg.nh++; avg.hr += p.hr; }
@@ -1640,7 +1684,7 @@ if (typeof document !== 'undefined') (function app() {
   function drawRt() {
     if (hasPlotly()) {
       $('rtFallback').hidden = true; $('pRt').hidden = false;
-      plotBP('pRt', 'legRt', rtView(), {avg: false, sec: true, yMin: 40});
+      plotBP('pRt', 'legRt', rtView(), {avg: false, sec: true, yMin: 40, follow: rt.running});
       return;
     }
     $('rtFallback').hidden = false; $('pRt').hidden = true;
@@ -1807,7 +1851,29 @@ if (typeof document !== 'undefined') (function app() {
     }
   }
   // 別のアプリに切り替えると Wake Lock は外れるので、戻ってきたら付け直す
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { awake.on = false; updateAwake(); } });
+  // Safari などで、アプリをバックグラウンドにして戻ると、くり返しのアニメーション（接続中の波紋・測定中の丸）が止まることがある。
+  // 画面に戻ったときに動きを始め直す
+  function restartAnims() {
+    const bc = $('btnConnect');
+    if (bc.classList.contains('conn-on')) { bc.classList.remove('conn-on'); void bc.offsetWidth; bc.classList.add('conn-on'); }
+    for (const el of [$('dot_conn'), $('dot_rt'), document.querySelector('#rtLive .bdot')]) {
+      if (!el) continue; el.style.animationName = 'none'; void el.offsetWidth; el.style.animationName = '';
+    }
+  }
+  // バックグラウンドにしたら（ホームに戻る・別のアプリに切り替える）、本体の電池を減らさないように「切断」を押したときと同じ処理で切断する
+  //   （リアルタイム・生波形を止め、ノーマルモード＝90 秒おきの測定に戻してから切断）
+  function autoDisconnect() {
+    if (!(dev && dev.gatt.connected) || $('btnDisconnect').disabled) return;
+    log('バックグラウンドになったので切断します');
+    $('btnDisconnect').onclick();
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') { autoDisconnect(); return; }
+    awake.on = false; updateAwake(); restartAnims();
+  });
+  addEventListener('pagehide', autoDisconnect);
+  addEventListener('pageshow', restartAnims);
+  addEventListener('focus', restartAnims);
 
   // 上に固定するリアルタイムのカードを、見出し（header）のすぐ下に置くため、header の高さを CSS に渡す
   function setHdrH() { const h = document.querySelector('header'); if (h) document.documentElement.style.setProperty('--hdrH', h.offsetHeight + 'px'); }
@@ -2062,7 +2128,8 @@ if (typeof document !== 'undefined') (function app() {
       onRaw({vs});
       if (++k % 20 === 0) {   // 2 秒ごとにリアルタイムの結果
         const bpn = Math.round(330 + 15 * Math.sin(k / 60) + (Math.random() - .5) * 10), mx = 2000 + Math.round(Math.random() * 60);
-        onRt({bpn, hr: Math.round(62 + (Math.random() - .5) * 6), max: mx, max2: mx - 280, min: 1400, est: 3, tmax1: 18, tmax2: 42});
+        const est = [0, 0, 0, 4, 5, 30, 34, 50, 99][Math.floor(Math.random() * 9)];   // デモ用の EST（Ver4.17 の判定の番号）
+        onRt({bpn: Math.floor(est / 10) ? 0 : bpn, hr: est % 10 ? 0 : Math.round(62 + (Math.random() - .5) * 6), max: mx, max2: mx - 280, min: 1400, est, tmax1: 18, tmax2: 42});
       }
     }, 100);
     toast('デモ表示中（本体はつながっていません）');
