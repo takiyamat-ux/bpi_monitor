@@ -97,6 +97,7 @@
   .estnow .estl{color:var(--sub);font-size:11px}
   .estnow b{font-size:16px;font-variant-numeric:tabular-nums;min-width:2.2em}
   .estsum{color:var(--sub);font-size:11px}
+  .estsum.low{color:var(--accent2);font-weight:600}
   .estlv{font-size:11px;color:var(--sub);font-variant-numeric:tabular-nums}
   .estlv.low{color:var(--accent2);font-weight:600}
   .estsum b{color:var(--ink,inherit);font-weight:600}
@@ -307,7 +308,7 @@
       <div class="kpi"><div class="v" id="rHr">–</div><div class="l">HR</div></div>
       <div class="kpi"><div class="v" id="rN">0</div><div class="l">受信数</div></div>
     </div>
-    <div id="estBox" class="estbox" hidden><div class="estnow"><span class="estl">EST</span><b id="rEst">–</b><span id="rEstTxt" class="muted">–</span><span id="rEstLv" class="estlv"></span></div><div id="rEstSum" class="estsum"></div></div>
+    <div id="estBox" class="estbox" hidden><div class="estnow"><span class="estl">EST</span><b id="rEst">–</b><span id="rEstTxt" class="muted">–</span><span id="rEstLv" class="estlv"></span></div><div id="rEstSum" class="estsum"></div><div id="rEstDiag" class="estsum"></div></div>
   </div>
   <div class="card" id="pulseCard">
     <div class="row" id="pulseHead" style="justify-content:space-between;flex-wrap:nowrap;margin-bottom:2px"><h2 style="margin:0;white-space:nowrap">脈波の形（推定）</h2></div>
@@ -440,7 +441,8 @@ const BPI = (() => {
     enterNormal:   ()  => withCrc([0xC9, 0x00]),
     fastSend:      ()  => withCrc([0xD1, 0x01]),      // 次の一括送信を高速に（ファーム Ver4.16 以降。古いファームは無視する）      // ノーマルモード（90 秒おきの測定）に移る
     setTime:       (d) => withCrc([0xCB, 0x00, ...dateBytes(d)]),
-    version:       ()  => withCrc([0xD2, 0x00]),      // ファーム Ver4.18 以降: バージョン文字列を返す（それより前は無視して返事なし）
+    version:       ()  => withCrc([0xD2, 0x00]),
+    diag:          ()  => withCrc([0xD2, 0x01]),      // ファーム Ver4.29 以降: 空きメモリと AD のサンプルの抜けを返す（調べる用）      // ファーム Ver4.18 以降: バージョン文字列を返す（それより前は無視して返事なし）
   };
 
   // ---- 本体に送る設定（コマンドコード）
@@ -551,6 +553,10 @@ const BPI = (() => {
     if (t === 0xC2 && b[1] === 0xFF && b.length <= 4) return {type:'rawStopAck', ok:true};   // 生波形の停止の応答（ファームの CRC が合わないので見ない）
     if (t === 0xC6 && b.length === 5) return {type: b[1] === 0x01 ? 'count' : 'usage', ok, v:be16(b,2)};
     if (t === 0xCA && b.length === 3) return {type:'battery', ok, v:b[1]};
+    if (t === 0xD2 && b[1] === 0x01 && b.length === 19) {   // Ver4.29: 調べる用
+      const be32 = (i) => ((b[i] << 24) >>> 0) + (b[i + 1] << 16) + (b[i + 2] << 8) + b[i + 3];
+      return {type:'diag', ok, heap:be32(2), minHeap:be32(6), blk:be32(10), ovf:be16(b,14), shortWin:be16(b,16)};
+    }
     if (t === 0xD2 && b[1] === 0x00 && b.length >= 4) return {type:'version', ok, text:String.fromCharCode(...b.subarray(2, b.length - 1))};
     if (t >= 0xA0 && t <= 0xAF && b.length === 3) return {type:'ack', ok, code:t, result:b[1]};
     if (b.length === 4 && b[1] === 0xCB) return {type:'ack', ok, code:0xCB00, result:b[2]};
@@ -922,6 +928,12 @@ if (typeof document !== 'undefined') (function app() {
     updateRtButtons();
   }
   function connected() { return !!chWrite; }
+  // Ver4.29: デバッグモードのとき、ファーム Ver4.29 以降なら 3 秒おきに D2 01（空きメモリ・AD のサンプルの抜け）を聞く
+  let diagShort0 = 0, diagOvf0 = 0;
+  setInterval(() => {
+    if (!connected() || fwT < 429 || dl.active || $('estBox').hidden) return;
+    send(BPI.cmd.diag(), '本体の空きメモリ（デバッグ）');
+  }, 3000);
   // 接続した直後: 時刻合わせ（CB 00）→ 本体の時刻を読む → ファームのバージョンを読む（D2 00、Ver4.18 以降だけ返事あり）
   let fwTimer = null, fwT = 0;   // fwT: ファームの内部番号（例 419）。分からなければ 0
   async function afterConnect() {
@@ -940,7 +952,7 @@ if (typeof document !== 'undefined') (function app() {
   function onNotify(ev) {
     const b = new Uint8Array(ev.target.value.buffer.slice(ev.target.value.byteOffset, ev.target.value.byteOffset + ev.target.value.byteLength));
     const p = BPI.parsePacket(b);
-    if (p.type !== 'raw' && p.type !== 'hist') log(`← ${BPI.hex(b)} (${p.type}${p.ok ? '' : ' CRC NG'})`);
+    if (p.type !== 'raw' && p.type !== 'hist' && p.type !== 'diag') log(`← ${BPI.hex(b)} (${p.type}${p.ok ? '' : ' CRC NG'})`);
     if (!p.ok) { if (p.type === 'hist') dl.crcNg++; return; }
     switch (p.type) {
       case 'hist': onHist(p); break;
@@ -953,6 +965,13 @@ if (typeof document !== 'undefined') (function app() {
       case 'ack': onAck(p); break;
       case 'eraseAck': onEraseAck(); break;
       case 'rawStopAck': break;
+      case 'diag': {   // Ver4.29: 本体の空きメモリと AD のサンプルの抜け
+        const f = (n) => n.toLocaleString();
+        $('rEstDiag').textContent = `本体: 空きメモリ ${f(p.heap)} B（起動後の最小 ${f(p.minHeap)}・最大ブロック ${f(p.blk)}）／AD あふれ ${p.ovf} 回・サンプル不足の窓 ${p.shortWin}`;
+        $('rEstDiag').classList.toggle('low', p.shortWin > diagShort0 || p.ovf > diagOvf0);
+        diagShort0 = p.shortWin; diagOvf0 = p.ovf;
+        break;
+      }
       case 'version': clearTimeout(fwTimer); fwTimer = null; { const m = p.text.match(/_T(\d+)$/); fwT = m ? +m[1] : 0; } $('kFw').textContent = p.text.replace(/^B704CS_V[\d.]+_T(\d)(\d+)$/, (m, a, b) => `Ver${a}.${b}（${m}）`); break;
     }
   }
