@@ -325,9 +325,10 @@
   </div>
   <div class="card">
     <div class="phead"><h3>リアルタイム</h3><span class="leg" id="legRt"></span><button class="sec" id="btnRtSmooth" style="flex:none;min-height:26px;padding:2px 8px;font-size:11px">スムージング</button></div>
+    <div class="muted" id="rtSrc" style="font-size:11px"></div>
     <div class="plot rt" id="pRt"></div>
-    <div class="row" style="justify-content:flex-end;margin-top:6px"><button class="sec" id="btnRtCsv" style="min-height:30px;padding:4px 10px;font-size:12px">表示中のデータをCSV保存</button></div>
-    <p class="hint">「スムージング」を押すと、グラフの SBP だけを「設定」の移動平均数で移動平均した値で表示します（もう一度押すと元に戻ります）。表示だけの変更で、記録や CSV の値は元のままです。<br>「表示中のデータをCSV保存」で、グラフに出ている範囲（拡大・移動しているときはその範囲）のリアルタイムの結果を、データの「CSVで保存」と同じ形式（先頭に設定値）で CSV に保存します。体動・noise の欄は 0 になります。リアルタイムの結果はこの画面を開いている間、最新の約 1 時間分（1500 回分）を持っています。</p>
+    <div class="row" style="justify-content:flex-end;gap:6px;margin-top:6px"><button class="sec" id="btnRtCsvIn" style="min-height:30px;padding:4px 10px;font-size:12px">CSV読込</button><button class="sec" id="btnRtCsv" style="min-height:30px;padding:4px 10px;font-size:12px">表示中のデータをCSV保存</button><input type="file" id="fileRtImport" accept=".csv,text/csv" hidden></div>
+    <p class="hint">「スムージング」を押すと、グラフの SBP だけを「設定」の移動平均数で移動平均した値で表示します（もう一度押すと元に戻ります）。表示だけの変更で、記録や CSV の値は元のままです。<br>「表示中のデータをCSV保存」で、グラフに出ている範囲（拡大・移動しているときはその範囲）のリアルタイムの結果を、データの「CSVで保存」と同じ形式（先頭に設定値）で CSV に保存します。体動・noise の欄は 0 になります。リアルタイムの結果は最新の約 1 時間分（1500 回分）を端末に残すので、アプリを裏に回したり開き直したりしても消えません（次に「開始」を押すと消えます）。<br>「CSV読込」で、保存したリアルタイムの CSV（BPI_rtm_～.csv）を読み込んで、グラフ・平均・EST の回数を見直せます（測定中は読み込めません）。</p>
     <div id="rtFallback" hidden>
       <div class="legend"><span><i style="background:var(--s1)"></i>SBP</span><span><i style="background:var(--s2)"></i>HR</span></div>
       <div class="chartwrap"><canvas id="chRt" height="190"></canvas></div>
@@ -1533,7 +1534,7 @@ if (typeof document !== 'undefined') (function app() {
   $('btnRtStart').onclick = async () => {
     const keepRaw = raw.running && raw.rtOk !== false;   // 生波形も続けて見る（Ver4.13 以降）
     if (raw.running) { await send(BPI.cmd.rawStop(), '生波形 一時停止（リアルタイムに切り替えるため）'); if (!keepRaw) { raw.running = false; } await wait(500); }
-    rt.list = []; $('rN').textContent = 0; resetAvg(); rt.running = true; updateRtButtons(); await send(BPI.cmd.enterRt(), 'リアルタイム開始');
+    rt.list = []; rt.src = ''; $('rtSrc').textContent = ''; $('rN').textContent = 0; resetAvg(); rtSaveNow(); rt.running = true; updateRtButtons(); await send(BPI.cmd.enterRt(), 'リアルタイム開始');
     if (keepRaw) { await wait(1500); if (raw.running && rt.running && connected()) await rawOnInRt(); }
   };
   // リアルタイムのグラフに出ている範囲（拡大・移動していればその範囲）を CSV に保存する
@@ -1631,14 +1632,14 @@ if (typeof document !== 'undefined') (function app() {
   function resetAvg() { Object.assign(avg, {n: 0, bpn: 0, hr: 0, nb: 0, nh: 0, items: []}); showAvg(); estReset(); }
   // ---- デバッグ用: EST の表示（ファーム Ver4.17 以降）
   // EST = 10 × 血圧（BPN）の番号 + 脈拍（HR）の番号。0 = 両方とも検出、99 = 記録を始められなかった
-  const EST_BPN = {1: '主波の山なし', 2: '主波の頂点なし', 3: '反射波なし', 4: '反射波が近すぎ', 5: '体動キャンセル（高さ不足）', 6: '波高比1.02以下', 7: 'BPN範囲外', 8: '体動（BASEの変化）'};
+  const EST_BPN = {1: '主波の山なし', 2: '主波の頂点なし', 3: '反射波なし', 4: '反射波が近すぎ', 5: '体動キャンセル（高さ不足）', 6: '波高比1.02以下', 7: 'BPN範囲外', 8: '体動（BASEの変化）', 10: 'BPNの急変'};
   const EST_HR = {1: '1拍目 立ち上がりなし', 2: '1拍目 立ち下がりなし', 3: '1拍目 頂点なし', 4: '2拍目 立ち上がりなし', 5: '2拍目 立ち下がりなし', 6: '2拍目 頂点なし', 7: '頂点の高さの差≧300', 8: '頂点の位置', 9: '取り消し（体動・範囲外・急変・間隔）'};
   const estCnt = {n: 0, rec: 0, bOk: 0, hOk: 0, b: {}, h: {}};
   function estReset() { Object.assign(estCnt, {n: 0, rec: 0, bOk: 0, hOk: 0, b: {}, h: {}}); $('rEst').textContent = '–'; $('rEstTxt').textContent = '–'; $('rEstSum').textContent = ''; $('rEstLv').textContent = ''; }
   function estText(e) {
     if (e == null || e === '' || e === 255) return '–';
     if (e === 99) return '記録を始められなかった（しきい値をまたがない）';
-    if (e > 89) return '（不明な値）';
+    if (e > 89 && !(e >= 100 && e <= 109)) return '（不明な値）';   // 100〜109: ファーム Ver4.21 の BPN の急変
     const b = Math.floor(e / 10), h = e % 10;
     return '血圧: ' + (b ? EST_BPN[b] : 'OK') + ' ／ 脈拍: ' + (h ? EST_HR[h] : 'OK');
   }
@@ -1650,7 +1651,7 @@ if (typeof document !== 'undefined') (function app() {
     // しきい値: ファーム Ver4.19 以降のリアルタイムは 4000、それより前は 4500
     if (p && p.max > 0 && p.min > 0 && e !== 99) { const sum = p.max + p.min, th = fwT >= 419 ? 4000 : 4500; lv.textContent = `MAX1+BASE ${sum}`; lv.classList.toggle('low', sum <= th); }
     else { lv.textContent = ''; lv.classList.remove('low'); }
-    if (typeof e !== 'number' || e === 255 || (e > 89 && e !== 99)) return;
+    if (typeof e !== 'number' || e === 255 || (e > 89 && e !== 99 && !(e >= 100 && e <= 109))) return;
     estCnt.n++;
     if (e === 99) estCnt.rec++;
     else {
@@ -1684,14 +1685,57 @@ if (typeof document !== 'undefined') (function app() {
       beatHr.target = m;   // 実際の切り替えは、拍の切れ目（丸が元の大きさに戻ったとき）に少しずつ行う
     }
     $('rN').textContent = rt.list.length;
-    if (!(rt.stopAt && Date.now() - rt.stopAt < 4000 && !rt.running)) estAdd(p.est, p);   // 止めた直後に遅れて届いた分は数えない
-    if (!(rt.stopAt && Date.now() - rt.stopAt < 4000 && !rt.running)) {
-      if (p.bpn > 0) { avg.nb++; avg.bpn += p.bpn; avg.items.push({bpn: p.bpn, max: p.max, min: p.min, hr: p.hr}); }
-      if (p.hr > 0) { avg.nh++; avg.hr += p.hr; }
-      showAvg();
-    }
+    if (!(rt.stopAt && Date.now() - rt.stopAt < 4000 && !rt.running)) { rtStat(p); showAvg(); }   // 止めた直後に遅れて届いた分は数えない
+    drawRt(); drawPulse(); showRtSbp();
+    rtSaveSoon();
+  }
+  function rtStat(p) {   // 平均と EST の回数に 1 回分を足す
+    estAdd(p.est, p);
+    if (p.bpn > 0) { avg.nb++; avg.bpn += p.bpn; avg.items.push({bpn: p.bpn, max: p.max, min: p.min, hr: p.hr}); }
+    if (p.hr > 0) { avg.nh++; avg.hr += p.hr; }
+  }
+  // ---- リアルタイムの結果を端末に残す（iPhone はアプリを裏に回すとページが読み直されることがあるため）
+  const RT_LS = 'bpi_rt_v1';
+  let rtSaveTm = null;
+  function rtSaveNow() {
+    clearTimeout(rtSaveTm); rtSaveTm = null;
+    try { localStorage.setItem(RT_LS, JSON.stringify({v: 1, src: rt.src || '', list: rt.list})); } catch (e) {}
+  }
+  function rtSaveSoon() { if (!rtSaveTm) rtSaveTm = setTimeout(rtSaveNow, 2000); }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') rtSaveNow(); });
+  window.addEventListener('pagehide', rtSaveNow);
+  // 保存しておいた結果（または読み込んだ CSV）を画面に戻す。平均・EST の回数もこの一覧から数え直す
+  function rtRestore(list, src) {
+    rt.list = list; rt.src = src || ''; rt.last = list.length ? list[list.length - 1] : null;
+    resetAvg();
+    for (const p of list) rtStat(p);
+    showAvg();
+    const p = rt.last;
+    $('rN').textContent = list.length;
+    $('rHr').textContent = p && p.hr ? p.hr : '–'; $('rBpn').textContent = p ? p.bpn : '–';
+    $('rtSrc').textContent = src ? src : '';
     drawRt(); drawPulse(); showRtSbp();
   }
+  try {
+    const sv = JSON.parse(localStorage.getItem(RT_LS) || 'null');
+    if (sv && Array.isArray(sv.list) && sv.list.length) setTimeout(() => rtRestore(sv.list, sv.src), 0);
+  } catch (e) {}
+  // ---- リアルタイムの CSV を読み込んで見直す（「表示中のデータをCSV保存」で保存した BPI_rtm_～.csv）
+  $('btnRtCsvIn').onclick = () => {
+    if (rt.running) { toast('リアルタイムの測定中は読み込めません。停止してから読み込んでください'); return; }
+    $('fileRtImport').click();
+  };
+  $('fileRtImport').onchange = async (e) => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    const {records} = BPI.parseCsv(await f.text());
+    if (!records.length) { toast('読み込めるデータがありませんでした'); return; }
+    const list = records.map(r => ({t: r.date.getTime(), bpn: r.bpn, hr: r.hr, max: r.max, max2: r.max2, min: r.min,
+      est: r.est === '' || r.est == null ? null : +r.est, tmax1: 0, tmax2: 0}));
+    rt.stopAt = 0;
+    rtRestore(list, '読み込んだ CSV: ' + f.name);
+    rtSaveNow();
+    toast(`リアルタイムの CSV から ${list.length} 件を読み込みました`);
+  };
   // スムージング: 表示する SBP だけを、設定の「移動平均数」で移動平均した値にする（その点と前の点の平均）。
   // 表示だけに使い、記録・CSV・上の数字は元の値のまま
   // 最初からスムージング ON。上の SBP の数字もグラフと同じ値（ON なら移動平均、OFF なら元の値）にする。平均の行は ON/OFF に関係なく元の値で計算
